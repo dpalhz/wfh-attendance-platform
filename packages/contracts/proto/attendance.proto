@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package attendance.v1;
+
+import "common.proto";
+
+service AttendanceService {
+  rpc CheckHealth(common.v1.HealthRequest) returns (common.v1.HealthResponse);
+  rpc RecordCheckpoint(RecordCheckpointRequest) returns (Attendance);
+  rpc ListAttendance(ListAttendanceRequest) returns (ListAttendanceResponse);
+  rpc SubmitCorrection(SubmitCorrectionRequest) returns (Correction);
+  rpc ListCorrections(ListCorrectionsRequest) returns (ListCorrectionsResponse);
+  rpc ReviewCorrection(ReviewCorrectionRequest) returns (Correction);
+  rpc GetSchedule(GetScheduleRequest) returns (WorkSchedule);
+  rpc SetSchedule(SetScheduleRequest) returns (WorkSchedule);
+}
+
+// Calendar dates use YYYY-MM-DD in Asia/Jakarta. Timestamps use RFC 3339 UTC.
+enum CheckpointType {
+  CHECKPOINT_TYPE_UNSPECIFIED = 0;
+  CHECKPOINT_TYPE_CHECK_IN = 1;
+  CHECKPOINT_TYPE_CHECK_OUT = 2;
+}
+
+enum Punctuality {
+  PUNCTUALITY_UNSPECIFIED = 0;
+  PUNCTUALITY_ON_TIME = 1;
+  PUNCTUALITY_LATE = 2;
+}
+
+message RecordCheckpointRequest {
+  CheckpointType type = 1;
+  string file_id = 2;
+  string idempotency_key = 3;
+}
+
+message Attendance {
+  string attendance_id = 1;
+  string employee_id = 2;
+  string attendance_date = 3;
+  optional string check_in_at = 4;
+  optional string check_out_at = 5;
+  optional string check_in_file_id = 6;
+  optional string check_out_file_id = 7;
+  Punctuality punctuality = 8;
+}
+
+message ListAttendanceRequest {
+  common.v1.Pagination pagination = 1;
+  optional string employee_id = 2;
+  optional string date_from = 3;
+  optional string date_to = 4;
+  optional Punctuality punctuality = 5;
+  optional string employee_search = 6;
+}
+
+message ListAttendanceResponse {
+  repeated Attendance attendance = 1;
+  common.v1.PageInfo page_info = 2;
+}
+
+enum CorrectionStatus {
+  CORRECTION_STATUS_UNSPECIFIED = 0;
+  CORRECTION_STATUS_PENDING = 1;
+  CORRECTION_STATUS_APPROVED = 2;
+  CORRECTION_STATUS_REJECTED = 3;
+  CORRECTION_STATUS_CANCELLED = 4;
+}
+
+enum CorrectionAction {
+  CORRECTION_ACTION_UNSPECIFIED = 0;
+  CORRECTION_ACTION_APPROVE = 1;
+  CORRECTION_ACTION_REJECT = 2;
+  CORRECTION_ACTION_CANCEL = 3;
+}
+
+message SubmitCorrectionRequest {
+  string attendance_date = 1;
+  string reason = 2;
+  optional string requested_check_in_at = 3;
+  optional string requested_check_out_at = 4;
+  optional string evidence_file_id = 5;
+}
+
+message Correction {
+  string correction_id = 1;
+  string employee_id = 2;
+  SubmitCorrectionRequest request = 3;
+  CorrectionStatus status = 4;
+  string created_at = 5;
+  optional string rejection_reason = 6;
+  optional string reviewed_at = 7;
+}
+
+message ListCorrectionsRequest {
+  common.v1.Pagination pagination = 1;
+  optional string employee_id = 2;
+  optional CorrectionStatus status = 3;
+  optional string date_from = 4;
+  optional string date_to = 5;
+}
+
+message ListCorrectionsResponse {
+  repeated Correction corrections = 1;
+  common.v1.PageInfo page_info = 2;
+}
+
+message ReviewCorrectionRequest {
+  string correction_id = 1;
+  CorrectionAction action = 2;
+  optional string reason = 3;
+}
+
+message GetScheduleRequest {
+  optional string date = 1;
+}
+
+message SetScheduleRequest {
+  string start_time = 1;
+  string end_time = 2;
+  string effective_from = 3;
+}
+
+message WorkSchedule {
+  string start_time = 1;
+  string end_time = 2;
+  string timezone = 3;
+  string effective_from = 4;
+}

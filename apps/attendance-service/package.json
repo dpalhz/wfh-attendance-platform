@@ -10,8 +10,11 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@grpc/grpc-js": "catalog:",
     "@nestjs/common": "catalog:",
-    "@nestjs/core": "catalog:",
+    "@nestjs/microservices": "catalog:",
+    "@wfh/contracts": "workspace:*",
+    "@wfh/runtime": "workspace:*",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },

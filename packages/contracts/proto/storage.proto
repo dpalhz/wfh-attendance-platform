@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package storage.v1;
+
+import "common.proto";
+
+service StorageService {
+  rpc CheckHealth(common.v1.HealthRequest) returns (common.v1.HealthResponse);
+  rpc PresignUpload(PresignUploadRequest) returns (PresignedUpload);
+  rpc ConfirmUpload(FileRequest) returns (File);
+  rpc GetFile(FileRequest) returns (File);
+  rpc PresignDownload(FileRequest) returns (PresignedDownload);
+}
+
+enum FilePurpose {
+  FILE_PURPOSE_UNSPECIFIED = 0;
+  FILE_PURPOSE_CHECK_IN = 1;
+  FILE_PURPOSE_CHECK_OUT = 2;
+  FILE_PURPOSE_CORRECTION_EVIDENCE = 3;
+}
+
+enum FileStatus {
+  FILE_STATUS_UNSPECIFIED = 0;
+  FILE_STATUS_PENDING = 1;
+  FILE_STATUS_READY = 2;
+}
+
+message PresignUploadRequest {
+  FilePurpose purpose = 1;
+  string mime_type = 2;
+  uint32 size_bytes = 3;
+}
+
+message FileRequest {
+  string file_id = 1;
+}
+
+message PresignedUpload {
+  string file_id = 1;
+  string upload_url = 2;
+  map<string, string> required_headers = 3;
+  string expires_at = 4;
+}
+
+message File {
+  string file_id = 1;
+  string owner_id = 2;
+  FilePurpose purpose = 3;
+  FileStatus status = 4;
+  string mime_type = 5;
+  uint32 size_bytes = 6;
+}
+
+message PresignedDownload {
+  string download_url = 1;
+  string expires_at = 2;
+}

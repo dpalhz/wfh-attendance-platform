@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package employee.v1;
+
+import "auth.proto";
+import "common.proto";
+
+service EmployeeService {
+  rpc CheckHealth(common.v1.HealthRequest) returns (common.v1.HealthResponse);
+  rpc CreateEmployee(CreateEmployeeRequest) returns (CreateEmployeeResponse);
+  rpc GetEmployee(EmployeeRequest) returns (Employee);
+  rpc ListEmployees(ListEmployeesRequest) returns (ListEmployeesResponse);
+  rpc UpdateEmployee(UpdateEmployeeRequest) returns (Employee);
+  rpc DeactivateEmployee(EmployeeRequest) returns (common.v1.Empty);
+  rpc ResetPassword(EmployeeRequest) returns (auth.v1.EmployeeCredentials);
+  rpc CheckEligibility(EmployeeRequest) returns (Eligibility);
+}
+
+enum EmployeeStatus {
+  EMPLOYEE_STATUS_UNSPECIFIED = 0;
+  EMPLOYEE_STATUS_ACTIVE = 1;
+  EMPLOYEE_STATUS_INACTIVE = 2;
+}
+
+message Employee {
+  string employee_id = 1;
+  string employee_number = 2;
+  string full_name = 3;
+  string email = 4;
+  EmployeeStatus status = 5;
+}
+
+message EmployeeRequest {
+  string employee_id = 1;
+}
+
+message CreateEmployeeRequest {
+  string employee_number = 1;
+  string full_name = 2;
+  string email = 3;
+  string operation_id = 4;
+}
+
+message CreateEmployeeResponse {
+  Employee employee = 1;
+  auth.v1.EmployeeCredentials credentials = 2;
+}
+
+message ListEmployeesRequest {
+  common.v1.Pagination pagination = 1;
+  optional string search = 2;
+  optional EmployeeStatus status = 3;
+}
+
+message ListEmployeesResponse {
+  repeated Employee employees = 1;
+  common.v1.PageInfo page_info = 2;
+}
+
+message UpdateEmployeeRequest {
+  string employee_id = 1;
+  optional string employee_number = 2;
+  optional string full_name = 3;
+  optional string email = 4;
+}
+
+message Eligibility {
+  bool active = 1;
+}

@@ -10,12 +10,22 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@grpc/grpc-js": "catalog:",
+    "@grpc/proto-loader": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
+    "@nestjs/microservices": "catalog:",
+    "@nestjs/platform-express": "^11.1.0",
+    "@wfh/contracts": "workspace:*",
+    "@wfh/runtime": "workspace:*",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.0",
+    "pino-http": "^11.0.0",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },
   "devDependencies": {
+    "@types/express": "^5.0.0",
     "@wfh/tooling": "workspace:*"
   }
 }

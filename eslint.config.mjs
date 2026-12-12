@@ -4,7 +4,11 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["**/dist/**", "**/.turbo/**"]),
+  globalIgnores([
+    "**/dist/**",
+    "**/.turbo/**",
+    "packages/contracts/src/generated/**",
+  ]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

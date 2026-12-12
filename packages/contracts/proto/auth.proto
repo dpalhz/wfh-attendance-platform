@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package auth.v1;
+
+import "common.proto";
+
+service AuthService {
+  rpc CheckHealth(common.v1.HealthRequest) returns (common.v1.HealthResponse);
+  rpc Login(LoginRequest) returns (Session);
+  rpc Refresh(RefreshRequest) returns (Session);
+  rpc Logout(LogoutRequest) returns (common.v1.Empty);
+  rpc ChangePassword(ChangePasswordRequest) returns (common.v1.Empty);
+  rpc ValidateSession(ValidateSessionRequest) returns (Identity);
+  rpc ProvisionEmployeeAccount(ProvisionEmployeeAccountRequest) returns (EmployeeCredentials);
+  rpc DeactivateEmployeeAccount(EmployeeAccountRequest) returns (common.v1.Empty);
+  rpc ResetEmployeePassword(EmployeeAccountRequest) returns (EmployeeCredentials);
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_ADMIN = 1;
+  ROLE_EMPLOYEE = 2;
+}
+
+message LoginRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ValidateSessionRequest {
+  string access_token = 1;
+}
+
+message Identity {
+  string user_id = 1;
+  optional string employee_id = 2;
+  Role role = 3;
+  bool must_change_password = 4;
+}
+
+message Session {
+  Identity identity = 1;
+  string access_token = 2;
+  string refresh_token = 3;
+  uint32 access_expires_in_seconds = 4;
+  uint32 refresh_expires_in_seconds = 5;
+}
+
+message ProvisionEmployeeAccountRequest {
+  string employee_id = 1;
+  string username = 2;
+  string operation_id = 3;
+}
+
+message EmployeeAccountRequest {
+  string employee_id = 1;
+}
+
+message EmployeeCredentials {
+  string user_id = 1;
+  string username = 2;
+  string temporary_password = 3;
+}

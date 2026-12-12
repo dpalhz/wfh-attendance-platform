@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package common.v1;
+
+message HealthRequest {}
+
+message HealthResponse {
+  string service = 1;
+  string request_id = 2;
+}
+
+message Empty {}
+
+message Pagination {
+  optional uint32 page = 1;
+  optional uint32 page_size = 2;
+  optional string sort_by = 3;
+  optional SortOrder sort_order = 4;
+}
+
+message PageInfo {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  uint32 total_items = 3;
+  uint32 total_pages = 4;
+}
+
+enum SortOrder {
+  SORT_ORDER_UNSPECIFIED = 0;
+  SORT_ORDER_ASC = 1;
+  SORT_ORDER_DESC = 2;
+}

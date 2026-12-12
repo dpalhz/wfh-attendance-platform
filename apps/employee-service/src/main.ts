@@ -1,13 +1,10 @@
 import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
+import { startGrpcService } from "@wfh/runtime";
 import { AppModule } from "./app.module";
 
-async function bootstrap() {
-  const app = await NestFactory.createApplicationContext(AppModule);
-  await app.close();
-}
-
-void bootstrap().catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+void startGrpcService(AppModule, "employee", __dirname).catch(
+  (error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  },
+);

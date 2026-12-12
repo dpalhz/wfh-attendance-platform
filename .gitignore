@@ -3,6 +3,7 @@ node_modules/
 dist/
 .turbo/
 *.tsbuildinfo
+/packages/contracts/src/generated/
 
 # Test sources and suites
 __tests__/

@@ -6,8 +6,12 @@
   ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "codegen"],
       "outputs": ["dist/**"]
+    },
+    "codegen": {
+      "inputs": ["package.json", "proto/**"],
+      "outputs": ["src/generated/**"]
     },
     "dev": {
       "cache": false,
@@ -16,7 +20,13 @@
     "lint": {
       "outputs": []
     },
+    "start": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true
+    },
     "typecheck": {
+      "dependsOn": ["^build", "codegen"],
       "outputs": []
     }
   }

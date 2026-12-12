@@ -7,6 +7,8 @@ import { gatewayConfig } from "./config";
 import { AuthClient } from "./auth/auth-client";
 import { AuthController } from "./auth/auth.controller";
 import { AuthGuard } from "./auth/auth.guard";
+import { EmployeeClient } from "./employee/employee-client";
+import { EmployeeController } from "./employee/employee.controller";
 import { HealthController } from "./health.controller";
 import { HealthService } from "./health.service";
 
@@ -24,10 +26,11 @@ import { HealthService } from "./health.service";
       })),
     ),
   ],
-  controllers: [HealthController, AuthController],
+  controllers: [HealthController, AuthController, EmployeeController],
   providers: [
     HealthService,
     AuthClient,
+    EmployeeClient,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

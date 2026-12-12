@@ -12,6 +12,7 @@ service AuthService {
   rpc ChangePassword(ChangePasswordRequest) returns (common.v1.Empty);
   rpc ValidateSession(ValidateSessionRequest) returns (Identity);
   rpc ProvisionEmployeeAccount(ProvisionEmployeeAccountRequest) returns (EmployeeCredentials);
+  rpc CancelEmployeeProvisioning(CancelEmployeeProvisioningRequest) returns (common.v1.Empty);
   rpc DeactivateEmployeeAccount(EmployeeAccountRequest) returns (common.v1.Empty);
   rpc ResetEmployeePassword(EmployeeAccountRequest) returns (EmployeeCredentials);
 }
@@ -68,6 +69,12 @@ message ProvisionEmployeeAccountRequest {
 
 message EmployeeAccountRequest {
   string employee_id = 1;
+  optional string actor_user_id = 2;
+}
+
+message CancelEmployeeProvisioningRequest {
+  string employee_id = 1;
+  string operation_id = 2;
 }
 
 message EmployeeCredentials {

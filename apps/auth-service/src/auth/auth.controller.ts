@@ -1,16 +1,24 @@
+import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
+import type { CancelEmployeeProvisioningRequest__Output } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
+import type { EmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { LoginRequest__Output } from "@wfh/contracts/generated/auth/v1/LoginRequest";
 import type { LogoutRequest__Output } from "@wfh/contracts/generated/auth/v1/LogoutRequest";
+import type { ProvisionEmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
 import type { RefreshRequest__Output } from "@wfh/contracts/generated/auth/v1/RefreshRequest";
 import type { ValidateSessionRequest__Output } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
 import { serviceConfig } from "../config";
 import { AuthService } from "./auth.service";
+import { EmployeeAccountService } from "./employee-account.service";
 
 @Controller()
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly employeeAccounts: EmployeeAccountService,
+  ) {}
 
   @GrpcMethod(serviceConfig.rpcServiceName, "Login")
   login(request: LoginRequest__Output) {
@@ -37,5 +45,31 @@ export class AuthController {
   @GrpcMethod(serviceConfig.rpcServiceName, "ValidateSession")
   validateSession(request: ValidateSessionRequest__Output) {
     return this.auth.validateSession(request.accessToken);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "ProvisionEmployeeAccount")
+  provisionEmployeeAccount(
+    request: ProvisionEmployeeAccountRequest__Output,
+    metadata: Metadata,
+  ) {
+    return this.employeeAccounts.provision(request, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "CancelEmployeeProvisioning")
+  async cancelEmployeeProvisioning(
+    request: CancelEmployeeProvisioningRequest__Output,
+    metadata: Metadata,
+  ) {
+    await this.employeeAccounts.cancel(request, metadata);
+    return {};
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "DeactivateEmployeeAccount")
+  async deactivateEmployeeAccount(
+    request: EmployeeAccountRequest__Output,
+    metadata: Metadata,
+  ) {
+    await this.employeeAccounts.deactivate(request, metadata);
+    return {};
   }
 }

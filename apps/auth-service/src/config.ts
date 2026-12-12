@@ -23,6 +23,7 @@ export const jwtConfig = {
 export const passwordConfig = {
   minLength: config.positiveInteger("password", "min_length"),
   maxLength: config.positiveInteger("password", "max_length"),
+  temporaryLength: config.positiveInteger("password", "temporary_length"),
   memoryCost: config.positiveInteger("password", "argon2_memory_kib"),
   timeCost: config.positiveInteger("password", "argon2_time_cost"),
   parallelism: config.positiveInteger("password", "argon2_parallelism", 255),
@@ -30,6 +31,14 @@ export const passwordConfig = {
 
 if (passwordConfig.minLength > passwordConfig.maxLength) {
   throw new Error("[password] min_length cannot be greater than max_length");
+}
+if (
+  passwordConfig.temporaryLength < passwordConfig.minLength ||
+  passwordConfig.temporaryLength > passwordConfig.maxLength
+) {
+  throw new Error(
+    "[password] temporary_length must be within the configured length range",
+  );
 }
 
 if (passwordConfig.memoryCost < 8 * passwordConfig.parallelism) {

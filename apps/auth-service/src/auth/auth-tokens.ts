@@ -8,10 +8,9 @@ import {
 import { readFileSync } from "node:fs";
 import { Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { uuidPattern } from "@wfh/contracts";
 import { jwtConfig } from "../config";
 import { unauthenticated } from "./auth-errors";
-
-const uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 export interface AccessClaims {
   sub: string;

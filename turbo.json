@@ -26,6 +26,9 @@
       "persistent": true,
       "passThroughEnv": [
         "AUTH_JWT_PRIVATE_KEY_FILE",
+        "EMPLOYEE_AUTH_RPC_SECRET_KEY",
+        "EMPLOYEE_EMAIL_ENCRYPTION_KEY",
+        "EMPLOYEE_EMAIL_BLIND_INDEX_KEY",
         "MYSQL_APP_PASSWORD",
         "MYSQL_HOST",
         "MYSQL_PORT"

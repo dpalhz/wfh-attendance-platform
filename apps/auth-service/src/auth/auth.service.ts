@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { Algorithm, hash, verify } from "@node-rs/argon2";
+import { verify } from "@node-rs/argon2";
 import { refreshTokenPattern, usernamePattern } from "@wfh/contracts";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { Identity } from "@wfh/contracts/generated/auth/v1/Identity";
@@ -19,12 +19,7 @@ import {
   type AccessClaims,
 } from "./auth-tokens";
 
-const passwordHashOptions = {
-  algorithm: Algorithm.Argon2id,
-  memoryCost: passwordConfig.memoryCost,
-  timeCost: passwordConfig.timeCost,
-  parallelism: passwordConfig.parallelism,
-};
+import { hashPassword } from "./password";
 
 function validPassword(password: string, minimum = 1): boolean {
   if (
@@ -182,7 +177,7 @@ export class AuthService {
       throw unauthenticated();
     }
 
-    const nextHash = await hash(request.newPassword, passwordHashOptions);
+    const nextHash = await hashPassword(request.newPassword);
     await this.repository.transaction(async (connection) => {
       const locked = await this.repository.lockActiveUser(
         connection,
@@ -234,9 +229,6 @@ export class AuthService {
   }
 
   private unknownUserHash(): Promise<string> {
-    return (this.dummyPasswordHash ??= hash(
-      randomBytes(32),
-      passwordHashOptions,
-    ));
+    return (this.dummyPasswordHash ??= hashPassword(randomBytes(32)));
   }
 }

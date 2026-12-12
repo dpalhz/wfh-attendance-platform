@@ -12,6 +12,7 @@ async function bootstrap() {
   app.enableCors({
     origin: gatewayConfig.webOrigin,
     credentials: true,
+    exposedHeaders: ["Idempotency-Key", "X-Request-Id"],
   });
   app.useGlobalPipes(
     new ValidationPipe({

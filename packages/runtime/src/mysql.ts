@@ -1,5 +1,5 @@
 import type { OnApplicationShutdown, Provider } from "@nestjs/common";
-import { createPool, type Pool } from "mysql2/promise";
+import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import { loadConfig } from "./config";
 
 export class MysqlDatabase implements OnApplicationShutdown {
@@ -45,6 +45,23 @@ export class MysqlDatabase implements OnApplicationShutdown {
 
   async onApplicationShutdown() {
     await this.connectionPool?.end();
+  }
+
+  async transaction<T>(
+    work: (connection: PoolConnection) => Promise<T>,
+  ): Promise<T> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const result = await work(connection);
+      await connection.commit();
+      return result;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 }
 

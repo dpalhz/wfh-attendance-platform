@@ -10,6 +10,8 @@
     "dev": "turbo run dev",
     "start:backend": "turbo run start",
     "codegen": "turbo run codegen",
+    "db:migrate": "docker compose exec -T mysql bash /opt/mysql/migrate.sh up",
+    "db:rollback": "docker compose exec -T mysql bash /opt/mysql/migrate.sh down",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

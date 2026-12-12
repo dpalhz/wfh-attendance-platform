@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS files (
+  id CHAR(36) NOT NULL,
+  owner_id CHAR(36) NOT NULL,
+  purpose ENUM('CHECK_IN', 'CHECK_OUT', 'CORRECTION_EVIDENCE') NOT NULL,
+  object_key VARCHAR(1024) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  mime_type VARCHAR(127) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  size_bytes INT UNSIGNED NOT NULL,
+  status ENUM('PENDING', 'READY') NOT NULL DEFAULT 'PENDING',
+  confirmed_at DATETIME(6) NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_files_object_key (object_key),
+  KEY idx_files_owner_purpose_status (owner_id, purpose, status),
+  KEY idx_files_status_created (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

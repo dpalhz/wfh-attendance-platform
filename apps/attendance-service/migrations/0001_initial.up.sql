@@ -1,0 +1,105 @@
+CREATE TABLE IF NOT EXISTS attendances (
+  id CHAR(36) NOT NULL,
+  employee_id CHAR(36) NOT NULL,
+  attendance_date DATE NOT NULL,
+  check_in_at DATETIME(6) NULL,
+  check_out_at DATETIME(6) NULL,
+  check_in_file_id CHAR(36) NULL,
+  check_out_file_id CHAR(36) NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_attendances_employee_date (employee_id, attendance_date),
+  KEY idx_attendances_date_employee (attendance_date, employee_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS attendance_checkpoints (
+  id CHAR(36) NOT NULL,
+  attendance_id CHAR(36) NOT NULL,
+  employee_id CHAR(36) NOT NULL,
+  type ENUM('CHECK_IN', 'CHECK_OUT') NOT NULL,
+  captured_at DATETIME(6) NOT NULL,
+  file_id CHAR(36) NULL,
+  source ENUM('NORMAL', 'MANUAL') NOT NULL DEFAULT 'NORMAL',
+  request_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_attendance_checkpoints_request (request_id),
+  KEY idx_attendance_checkpoints_reduction (attendance_id, type, captured_at),
+  KEY idx_attendance_checkpoints_employee (employee_id, captured_at),
+  CONSTRAINT fk_attendance_checkpoints_attendances FOREIGN KEY (attendance_id) REFERENCES attendances (id),
+  CONSTRAINT chk_attendance_checkpoints_file CHECK (source = 'MANUAL' OR file_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS attendance_corrections (
+  id CHAR(36) NOT NULL,
+  employee_id CHAR(36) NOT NULL,
+  attendance_date DATE NOT NULL,
+  requested_check_in_at DATETIME(6) NULL,
+  requested_check_out_at DATETIME(6) NULL,
+  reason TEXT NOT NULL,
+  evidence_file_id CHAR(36) NULL,
+  status ENUM('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+  reviewed_by CHAR(36) NULL,
+  reviewed_at DATETIME(6) NULL,
+  rejection_reason TEXT NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  KEY idx_attendance_corrections_employee_date (employee_id, attendance_date),
+  KEY idx_attendance_corrections_status_created (status, created_at),
+  CONSTRAINT chk_attendance_corrections_requested_time
+    CHECK (requested_check_in_at IS NOT NULL OR requested_check_out_at IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS attendance_audit_logs (
+  id CHAR(36) NOT NULL,
+  attendance_id CHAR(36) NULL,
+  correction_id CHAR(36) NULL,
+  actor_id CHAR(36) NULL,
+  action VARCHAR(64) NOT NULL,
+  before_data JSON NULL,
+  after_data JSON NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  KEY idx_attendance_audit_logs_attendance (attendance_id, created_at),
+  KEY idx_attendance_audit_logs_correction (correction_id, created_at),
+  CONSTRAINT fk_attendance_audit_logs_attendance FOREIGN KEY (attendance_id) REFERENCES attendances (id),
+  CONSTRAINT fk_attendance_audit_logs_correction FOREIGN KEY (correction_id) REFERENCES attendance_corrections (id),
+  CONSTRAINT chk_attendance_audit_logs_subject CHECK (attendance_id IS NOT NULL OR correction_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS work_schedules (
+  id CHAR(36) NOT NULL,
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Jakarta',
+  effective_from DATE NOT NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_work_schedules_effective_from (effective_from),
+  CONSTRAINT chk_work_schedules_time_order CHECK (start_time < end_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

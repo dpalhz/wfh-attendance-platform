@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS employees (
+  id CHAR(36) NOT NULL,
+  employee_number VARCHAR(64) NOT NULL,
+  full_name VARCHAR(160) NOT NULL,
+  email_encrypted VARBINARY(1024) NOT NULL,
+  email_blind_index BINARY(32) NOT NULL,
+  status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+  created_by CHAR(36) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  deleted_by CHAR(36) NULL,
+  deleted_at DATETIME(6) NULL,
+  active_employee_number VARCHAR(64) GENERATED ALWAYS AS (IF(deleted_at IS NULL, employee_number, NULL)) VIRTUAL,
+  active_email_blind_index BINARY(32) GENERATED ALWAYS AS (IF(deleted_at IS NULL, email_blind_index, NULL)) VIRTUAL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_employees_active_number (active_employee_number),
+  UNIQUE KEY uq_employees_active_email (active_email_blind_index),
+  KEY idx_employees_status_deleted (status, deleted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

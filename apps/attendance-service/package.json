@@ -15,6 +15,7 @@
     "@nestjs/microservices": "catalog:",
     "@wfh/contracts": "workspace:*",
     "@wfh/runtime": "workspace:*",
+    "mysql2": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },

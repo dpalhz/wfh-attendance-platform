@@ -1,0 +1,18 @@
+# Workspace dependencies and build outputs
+node_modules/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# Test sources and suites
+__tests__/
+test/
+tests/
+e2e/
+*.test.*
+*.spec.*
+*.e2e.*
+*.e2e-spec.*
+
+/docs/
+

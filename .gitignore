@@ -14,5 +14,9 @@ e2e/
 *.e2e.*
 *.e2e-spec.*
 
-/docs/
+# Local environment and documents
+.env
+.env.*
+!.env.example
 
+/docs/

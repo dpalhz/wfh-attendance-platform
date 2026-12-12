@@ -1,0 +1,65 @@
+services:
+  mysql:
+    image: mysql:8.4
+    command: ["--partial-revokes=ON", "--default-time-zone=+00:00"]
+    environment:
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/mysql/init-databases.sh:/docker-entrypoint-initdb.d/01-databases.sh:ro
+      - ./infra/mysql/seed-admin.sh:/opt/mysql/seed-admin.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_APP_PASSWORD" mysql --protocol=TCP --host=127.0.0.1
+          --user=mysql --database=auth_db --execute='SELECT 1'
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  minio:
+    image: &minio-image quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "--fail",
+          "--silent",
+          "http://127.0.0.1:9000/minio/health/ready",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: *minio-image
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/opt/wfh/init-storage.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:-wfh-storage}
+      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:?Set STORAGE_S3_SECRET_KEY in .env}
+    volumes:
+      - ./infra/minio/init-storage.sh:/opt/wfh/init-storage.sh:ro
+      - ./infra/minio/storage-policy.json:/opt/wfh/storage-policy.json:ro
+
+volumes:
+  mysql-data:
+  minio-data:

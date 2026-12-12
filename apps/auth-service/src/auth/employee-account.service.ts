@@ -68,23 +68,7 @@ export class EmployeeAccountService {
       throw invalidAuthRequest();
     }
 
-    const header = metadata.get(authorizationHeader)[0];
-    const token =
-      typeof header === "string"
-        ? /^Bearer (.+)$/i.exec(header)?.[1]
-        : undefined;
-    if (!token) {
-      throw forbidden();
-    }
-    const actor = await this.auth.validateSession(token);
-    if (
-      actor.role !== "ROLE_ADMIN" ||
-      actor.mustChangePassword ||
-      !actor.userId
-    ) {
-      throw forbidden();
-    }
-    const actorId = actor.userId;
+    const actorId = await this.requireAdmin(metadata);
 
     const userId = randomUUID();
     const temporaryPassword = makeTemporaryPassword();
@@ -175,5 +159,67 @@ export class EmployeeAccountService {
         request.actorUserId ?? null,
       ),
     );
+  }
+
+  async resetPassword(
+    request: EmployeeAccountRequest__Output,
+    metadata: Metadata,
+  ) {
+    requireEmployeeService(metadata);
+    if (!uuidPattern.test(request.employeeId)) {
+      throw invalidAuthRequest();
+    }
+    const actorId = await this.requireAdmin(metadata);
+    const temporaryPassword = makeTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+
+    return this.authRepository.transaction(async (connection) => {
+      const user = await this.accounts.lockAccount(
+        connection,
+        request.employeeId,
+      );
+      if (!user || user.deletedAt || user.status !== "ACTIVE") {
+        throw new RpcException({
+          code: status.NOT_FOUND,
+          message: "Active employee account not found.",
+        });
+      }
+      await this.authRepository.updatePassword(
+        connection,
+        user.id,
+        passwordHash,
+        {
+          actorId,
+          mustChangePassword: true,
+        },
+      );
+      await this.accounts.recordAudit(
+        connection,
+        user.id,
+        actorId,
+        "PASSWORD_RESET",
+      );
+      return { userId: user.id, username: user.username, temporaryPassword };
+    });
+  }
+
+  private async requireAdmin(metadata: Metadata): Promise<string> {
+    const header = metadata.get(authorizationHeader)[0];
+    const token =
+      typeof header === "string"
+        ? /^Bearer (.+)$/i.exec(header)?.[1]
+        : undefined;
+    if (!token) {
+      throw forbidden();
+    }
+    const actor = await this.auth.validateSession(token);
+    if (
+      actor.role !== "ROLE_ADMIN" ||
+      actor.mustChangePassword ||
+      !actor.userId
+    ) {
+      throw forbidden();
+    }
+    return actor.userId;
   }
 }

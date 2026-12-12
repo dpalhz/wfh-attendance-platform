@@ -72,4 +72,12 @@ export class AuthController {
     await this.employeeAccounts.deactivate(request, metadata);
     return {};
   }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "ResetEmployeePassword")
+  resetEmployeePassword(
+    request: EmployeeAccountRequest__Output,
+    metadata: Metadata,
+  ) {
+    return this.employeeAccounts.resetPassword(request, metadata);
+  }
 }

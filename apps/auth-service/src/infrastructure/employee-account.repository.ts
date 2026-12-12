@@ -1,5 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
+import { AuthRepository } from "./auth.repository";
 
 export interface ProvisioningRow extends RowDataPacket {
   employeeId: string;
@@ -7,8 +13,17 @@ export interface ProvisioningRow extends RowDataPacket {
   cancelledAt: string | null;
 }
 
+interface EmployeeAccountRow extends RowDataPacket {
+  id: string;
+  username: string;
+  status: "ACTIVE" | "INACTIVE";
+  deletedAt: string | null;
+}
+
 @Injectable()
 export class EmployeeAccountRepository {
+  constructor(private readonly authRepository: AuthRepository) {}
+
   async lockProvisioning(
     connection: PoolConnection,
     operationId: string,
@@ -78,14 +93,34 @@ export class EmployeeAccountRepository {
     employeeId: string,
     actorId: string | null,
   ) {
-    const [rows] = await connection.execute<RowDataPacket[]>(
-      "SELECT id FROM users WHERE employee_id = ? AND role = 'EMPLOYEE' FOR UPDATE",
+    const user = await this.lockAccount(connection, employeeId);
+    if (user && (await this.disableUser(connection, user.id, actorId))) {
+      await this.recordAudit(connection, user.id, actorId, "DEACTIVATED");
+    }
+  }
+
+  async lockAccount(
+    connection: PoolConnection,
+    employeeId: string,
+  ): Promise<EmployeeAccountRow | null> {
+    const [rows] = await connection.execute<EmployeeAccountRow[]>(
+      `SELECT id, username, status, deleted_at AS deletedAt FROM users
+       WHERE employee_id = ? AND role = 'EMPLOYEE' FOR UPDATE`,
       [employeeId],
     );
-    const userId: unknown = rows[0]?.id;
-    if (typeof userId === "string") {
-      await this.disableUser(connection, userId, actorId);
-    }
+    return rows[0] ?? null;
+  }
+
+  async recordAudit(
+    connection: PoolConnection,
+    userId: string,
+    actorId: string | null,
+    action: "PASSWORD_RESET" | "DEACTIVATED",
+  ) {
+    await connection.execute(
+      "INSERT INTO employee_account_audit_logs (id, user_id, action, created_by, updated_by) VALUES (?, ?, ?, ?, ?)",
+      [randomUUID(), userId, action, actorId, actorId],
+    );
   }
 
   private async disableUser(
@@ -93,15 +128,12 @@ export class EmployeeAccountRepository {
     userId: string,
     actorId: string | null,
   ) {
-    await connection.execute(
+    const [result] = await connection.execute<ResultSetHeader>(
       `UPDATE users SET status = 'INACTIVE', session_version = session_version + 1, updated_by = ?
        WHERE id = ? AND role = 'EMPLOYEE' AND status = 'ACTIVE' AND deleted_at IS NULL`,
       [actorId, userId],
     );
-    await connection.execute(
-      `UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(6), updated_by = ?
-       WHERE user_id = ? AND revoked_at IS NULL AND deleted_at IS NULL`,
-      [actorId, userId],
-    );
+    await this.authRepository.revokeUserSessions(connection, userId, actorId);
+    return result.affectedRows === 1;
   }
 }

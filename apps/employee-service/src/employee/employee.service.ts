@@ -286,6 +286,28 @@ export class EmployeeService
     await this.finishDeletion(id, authorization.requestId);
   }
 
+  async resetPassword(rawId: string, metadata: Metadata) {
+    const authorization = await this.auth.actor(metadata);
+    this.admin(authorization);
+    const id = resourceId(rawId);
+    return this.repository.transaction(async (connection) => {
+      const row = await this.repository.lock(connection, id);
+      if (
+        !row ||
+        row.deletedAt ||
+        row.lifecycleState !== "READY" ||
+        row.status !== "ACTIVE"
+      ) {
+        throw missing();
+      }
+      return this.auth.resetPassword(
+        id,
+        authorization.token,
+        authorization.requestId,
+      );
+    });
+  }
+
   private async requireRead(employeeId: string, metadata: Metadata) {
     const { actor } = await this.auth.actor(metadata);
     if (

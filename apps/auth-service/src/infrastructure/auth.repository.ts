@@ -134,17 +134,26 @@ export class AuthRepository {
     connection: PoolConnection,
     userId: string,
     nextHash: string,
+    options: { actorId: string; mustChangePassword: boolean },
   ) {
     await connection.execute(
-      `UPDATE users SET password_hash = ?, must_change_password = FALSE,
+      `UPDATE users SET password_hash = ?, must_change_password = ?,
           session_version = session_version + 1, updated_by = ?
        WHERE id = ?`,
-      [nextHash, userId, userId],
+      [nextHash, options.mustChangePassword, options.actorId, userId],
     );
+    await this.revokeUserSessions(connection, userId, options.actorId);
+  }
+
+  async revokeUserSessions(
+    connection: PoolConnection,
+    userId: string,
+    actorId: string | null,
+  ) {
     await connection.execute(
       `UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(6), updated_by = ?
        WHERE user_id = ? AND revoked_at IS NULL AND deleted_at IS NULL`,
-      [userId, userId],
+      [actorId, userId],
     );
   }
 

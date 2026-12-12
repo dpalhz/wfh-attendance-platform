@@ -7,6 +7,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -19,6 +20,7 @@ import {
   Res,
 } from "@nestjs/common";
 import { uuidPattern } from "@wfh/contracts";
+import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/v1/EmployeeCredentials";
 import type { Employee__Output } from "@wfh/contracts/generated/employee/v1/Employee";
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
@@ -48,6 +50,19 @@ function employeeResponse(employee: Employee__Output | null | undefined) {
   };
 }
 
+function credentialsResponse(
+  credentials: EmployeeCredentials__Output | null | undefined,
+) {
+  if (
+    !credentials?.userId ||
+    !credentials.username ||
+    !credentials.temporaryPassword
+  ) {
+    throw new BadGatewayException();
+  }
+  return credentials;
+}
+
 @Controller("employees")
 export class EmployeeController {
   constructor(private readonly employees: EmployeeClient) {}
@@ -70,16 +85,9 @@ export class EmployeeController {
       { ...dto, operationId },
       request,
     );
-    if (
-      !result.credentials?.userId ||
-      !result.credentials.username ||
-      !result.credentials.temporaryPassword
-    ) {
-      throw new BadGatewayException();
-    }
     return {
       employee: employeeResponse(result.employee),
-      credentials: result.credentials,
+      credentials: credentialsResponse(result.credentials),
     };
   }
 
@@ -135,6 +143,17 @@ export class EmployeeController {
     return employeeResponse(
       await this.employees.update({ ...dto, employeeId: id }, request),
     );
+  }
+
+  @Patch(":id/reset-password")
+  @Header("Cache-Control", "no-store")
+  @Permissions("employee.reset")
+  async resetPassword(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const credentials = await this.employees.resetPassword(id, request);
+    return { credentials: credentialsResponse(credentials) };
   }
 
   @Delete(":id")

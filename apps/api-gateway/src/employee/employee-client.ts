@@ -6,6 +6,7 @@ import {
   grpcServices,
   requestIdHeader,
 } from "@wfh/contracts";
+import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/v1/EmployeeCredentials";
 import type { CreateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { CreateEmployeeResponse__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeResponse";
 import type { Employee__Output } from "@wfh/contracts/generated/employee/v1/Employee";
@@ -44,6 +45,11 @@ interface EmployeeRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<unknown>;
+  resetPassword(
+    request: EmployeeRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<EmployeeCredentials__Output>;
 }
 
 @Injectable()
@@ -77,6 +83,12 @@ export class EmployeeClient {
   deactivate(employeeId: string, request: AuthenticatedRequest) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.deactivateEmployee({ employeeId }, metadata, options),
+    );
+  }
+
+  resetPassword(employeeId: string, request: AuthenticatedRequest) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.resetPassword({ employeeId }, metadata, options),
     );
   }
 

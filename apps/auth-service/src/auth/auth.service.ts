@@ -194,7 +194,10 @@ export class AuthService {
       if (!user || user.passwordHash !== candidate.passwordHash) {
         throw unauthenticated();
       }
-      await this.repository.updatePassword(connection, user.id, nextHash);
+      await this.repository.updatePassword(connection, user.id, nextHash, {
+        actorId: user.id,
+        mustChangePassword: false,
+      });
     });
   }
 

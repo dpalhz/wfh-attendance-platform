@@ -38,6 +38,11 @@ export class EmployeeController {
     return {};
   }
 
+  @GrpcMethod(serviceConfig.rpcServiceName, "ResetPassword")
+  resetPassword(request: EmployeeRequest__Output, metadata: Metadata) {
+    return this.employees.resetPassword(request.employeeId, metadata);
+  }
+
   @GrpcMethod(serviceConfig.rpcServiceName, "CheckEligibility")
   eligibility(request: EmployeeRequest__Output, metadata: Metadata) {
     return this.employees.eligibility(request.employeeId, metadata);

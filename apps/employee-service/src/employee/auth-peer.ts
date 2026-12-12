@@ -38,6 +38,11 @@ interface AuthRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<unknown>;
+  resetEmployeePassword(
+    request: EmployeeAccountRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<EmployeeCredentials__Output>;
 }
 
 @Injectable()
@@ -103,6 +108,14 @@ export class AuthPeer {
         metadata,
         options,
       );
+    });
+  }
+
+  resetPassword(employeeId: string, token: string, requestId?: string) {
+    return this.invoke(requestId, (rpc, metadata, options) => {
+      this.addServiceKey(metadata);
+      metadata.set(authorizationHeader, `Bearer ${token}`);
+      return rpc.resetEmployeePassword({ employeeId }, metadata, options);
     });
   }
 

@@ -4,25 +4,35 @@ import { NestFactory } from "@nestjs/core";
 import { Transport, type MicroserviceOptions } from "@nestjs/microservices";
 import {
   grpcOptions,
+  grpcServices,
   requestIdHeader,
   type HealthResponse,
   type ServiceName,
 } from "@wfh/contracts";
 import { loadConfig } from "./config";
 
-export async function startGrpcService(
-  module: Type<unknown>,
-  service: ServiceName,
-  compiledDirectory: string,
+export function readGrpcServiceConfig(
+  config: ReturnType<typeof loadConfig>,
+  contract: ServiceName,
 ) {
-  const config = loadConfig(compiledDirectory);
   const host = config.required("grpc", "host");
   const port = config.positiveInteger("grpc", "port", 65535);
+  return {
+    serviceName: config.required("app", "service_name"),
+    rpcServiceName: grpcServices[contract].service,
+    options: { ...grpcOptions(contract), url: `${host}:${port}` },
+  };
+}
+
+export async function startGrpcService(
+  module: Type<unknown>,
+  config: ReturnType<typeof readGrpcServiceConfig>,
+) {
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(
     module,
     {
       transport: Transport.GRPC,
-      options: { ...grpcOptions(service), url: `${host}:${port}` },
+      options: config.options,
     },
   );
 
@@ -31,7 +41,7 @@ export async function startGrpcService(
 }
 
 export function healthResponse(
-  service: ServiceName,
+  service: string,
   metadata: Metadata,
 ): HealthResponse {
   const requestId = metadata.get(requestIdHeader)[0];

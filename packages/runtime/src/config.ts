@@ -42,5 +42,14 @@ export function loadConfig(compiledDirectory: string) {
     return value;
   }
 
-  return { required, positiveInteger };
+  function boolean(section: string, key: string): boolean {
+    const value = record(data[section])[key];
+    if (typeof value !== "boolean") {
+      throw new Error(`Invalid [${section}] ${key} in ${path}`);
+    }
+
+    return value;
+  }
+
+  return { required, positiveInteger, boolean };
 }

@@ -21,9 +21,18 @@ export class MysqlDatabase implements OnApplicationShutdown {
       );
     }
 
+    const portOverride = process.env.MYSQL_PORT;
+    const port =
+      portOverride === undefined
+        ? config.positiveInteger("database", "port", 65535)
+        : Number(portOverride);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("Invalid MYSQL_PORT");
+    }
+
     this.connectionPool = createPool({
-      host: config.required("database", "host"),
-      port: config.positiveInteger("database", "port", 65535),
+      host: process.env.MYSQL_HOST || config.required("database", "host"),
+      port,
       database: config.required("database", "name"),
       user: config.required("database", "user"),
       password,

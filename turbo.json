@@ -23,7 +23,13 @@
     "start": {
       "dependsOn": ["build"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "AUTH_JWT_PRIVATE_KEY_FILE",
+        "MYSQL_APP_PASSWORD",
+        "MYSQL_HOST",
+        "MYSQL_PORT"
+      ]
     },
     "typecheck": {
       "dependsOn": ["^build", "codegen"],

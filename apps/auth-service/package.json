@@ -12,7 +12,9 @@
   "dependencies": {
     "@grpc/grpc-js": "catalog:",
     "@nestjs/common": "catalog:",
+    "@nestjs/jwt": "^11.0.0",
     "@nestjs/microservices": "catalog:",
+    "@node-rs/argon2": "^2.0.2",
     "@wfh/contracts": "workspace:*",
     "@wfh/runtime": "workspace:*",
     "mysql2": "catalog:",

@@ -2,6 +2,7 @@ import { Controller, Get, Query, Req } from "@nestjs/common";
 import { serviceNames, type ServiceName } from "@wfh/contracts";
 import { IsIn, IsOptional } from "class-validator";
 import type { Request } from "express";
+import { Public } from "./auth/permissions";
 import { HealthService } from "./health.service";
 import { getRequestId } from "./request-logging";
 
@@ -11,6 +12,7 @@ class ReadinessQuery {
   service?: ServiceName;
 }
 
+@Public()
 @Controller("health")
 export class HealthController {
   constructor(private readonly health: HealthService) {}

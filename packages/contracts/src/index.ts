@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 
+export { refreshTokenPattern, usernamePattern } from "./auth";
 export type { HealthRequest } from "./generated/common/v1/HealthRequest";
 export type { HealthResponse__Output as HealthResponse } from "./generated/common/v1/HealthResponse";
 

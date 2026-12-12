@@ -1,3 +1,7 @@
 export { loadConfig } from "./config";
-export { healthResponse, startGrpcService } from "./grpc";
+export {
+  healthResponse,
+  readGrpcServiceConfig,
+  startGrpcService,
+} from "./grpc";
 export { MysqlDatabase, provideMysqlDatabase } from "./mysql";

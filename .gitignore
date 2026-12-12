@@ -19,5 +19,6 @@ e2e/
 .env
 .env.*
 !.env.example
+/.secrets/
 
 /docs/

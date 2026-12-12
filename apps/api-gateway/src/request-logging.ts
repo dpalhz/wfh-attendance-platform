@@ -9,8 +9,9 @@ export function getRequestId(request: IncomingMessage): string {
   return typeof request.id === "string" ? request.id : randomUUID();
 }
 
-export function requestLogging(level: string) {
+export function requestLogging(name: string, level: string) {
   return pinoHttp({
+    name,
     level,
     genReqId(request, response) {
       const supplied = request.headers[requestIdHeader];
@@ -42,6 +43,8 @@ export function requestLogging(level: string) {
         "req.body",
         "res.body",
         "password",
+        "currentPassword",
+        "newPassword",
         "passwordHash",
         "temporaryPassword",
         "accessToken",

@@ -16,10 +16,12 @@
     "@nestjs/core": "catalog:",
     "@nestjs/microservices": "catalog:",
     "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/throttler": "^6.4.0",
     "@wfh/contracts": "workspace:*",
     "@wfh/runtime": "workspace:*",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",
+    "cookie": "^1.0.2",
     "pino-http": "^11.0.0",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"

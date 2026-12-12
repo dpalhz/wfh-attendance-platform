@@ -8,7 +8,11 @@ import { requestLogging } from "./request-logging";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.use(requestLogging(gatewayConfig.logLevel));
+  app.use(requestLogging(gatewayConfig.serviceName, gatewayConfig.logLevel));
+  app.enableCors({
+    origin: gatewayConfig.webOrigin,
+    credentials: true,
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,

@@ -8,6 +8,7 @@ import {
   uuidPattern,
 } from "@wfh/contracts";
 import type { Attendance } from "@wfh/contracts/generated/attendance/v1/Attendance";
+import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
 import type { GetDailyAttendanceCountsRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
@@ -255,6 +256,30 @@ export class AttendanceService {
     }
     return {
       days: await this.repository.dailyCounts(dateFrom, dateTo, windows),
+    };
+  }
+
+  async resolvePhoto(
+    request: AttendancePhotoRequest__Output,
+    metadata: Metadata,
+  ) {
+    const { actor } = await this.peers.authenticate(metadata);
+    if (actor.role !== "ROLE_ADMIN") {
+      throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
+    }
+    if (!uuidPattern.test(request.attendanceId)) {
+      throw attendanceError(status.INVALID_ARGUMENT, "Invalid attendance ID.");
+    }
+    const photo = await this.repository.effectivePhoto(
+      request.attendanceId.toLowerCase(),
+      kindOf(request.type),
+    );
+    if (!photo)
+      throw attendanceError(status.NOT_FOUND, "Attendance photo not found.");
+    return {
+      ownerId: photo.ownerId,
+      fileId: photo.fileId,
+      correctionEvidence: photo.source === "MANUAL",
     };
   }
 

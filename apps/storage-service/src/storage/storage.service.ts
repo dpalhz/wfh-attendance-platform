@@ -9,6 +9,7 @@ import {
 import { filePurposes, uuidPattern } from "@wfh/contracts";
 import type { File } from "@wfh/contracts/generated/storage/v1/File";
 import type { PresignUploadRequest__Output } from "@wfh/contracts/generated/storage/v1/PresignUploadRequest";
+import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
 import { storageConfig } from "../config";
 import { ObjectStorage } from "../infrastructure/object-storage";
 import {
@@ -175,6 +176,28 @@ export class StorageService
     );
     if (row.purpose !== "CORRECTION_EVIDENCE" || row.status !== "READY") {
       throw storageError(status.NOT_FOUND, "Evidence file not found.");
+    }
+    return this.objects.presignDownload(row.objectKey, row.mimeType);
+  }
+
+  async presignAttendancePhoto(
+    input: AttendancePhotoRequest__Output,
+    metadata: Metadata,
+  ) {
+    const association = await this.auth.attendancePhoto(input, metadata);
+    const row = requireFile(
+      await this.repository.findOwnedFile(
+        association.fileId,
+        association.ownerId,
+      ),
+    );
+    const purpose = association.correctionEvidence
+      ? "CORRECTION_EVIDENCE"
+      : input.type === "CHECKPOINT_TYPE_CHECK_IN"
+        ? "CHECK_IN"
+        : "CHECK_OUT";
+    if (row.purpose !== purpose || row.status !== "READY") {
+      throw storageError(status.NOT_FOUND, "Attendance photo not found.");
     }
     return this.objects.presignDownload(row.objectKey, row.mimeType);
   }

@@ -98,6 +98,26 @@ const statusPredicates: Record<AttendanceStatus, string> = {
 export class AttendanceRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
+  async effectivePhoto(attendanceId: string, kind: CheckpointKind) {
+    const [rows] = await this.database.pool.execute<
+      (RowDataPacket & {
+        ownerId: string;
+        fileId: string;
+        source: "NORMAL" | "MANUAL";
+      })[]
+    >(
+      `SELECT a.employee_id AS ownerId, c.file_id AS fileId, c.source
+       FROM attendances a
+       JOIN attendance_checkpoints c ON c.attendance_id = a.id AND c.employee_id = a.employee_id
+         AND c.type = ? AND c.deleted_at IS NULL
+         AND c.file_id = IF(c.type = 'CHECK_IN', a.check_in_file_id, a.check_out_file_id)
+         AND c.captured_at = IF(c.type = 'CHECK_IN', a.check_in_at, a.check_out_at)
+       WHERE a.id = ? AND a.deleted_at IS NULL LIMIT 1`,
+      [kind, attendanceId],
+    );
+    return rows[0];
+  }
+
   async findRecordedCheckpoint(
     requestId: string,
   ): Promise<RecordedCheckpoint | null> {

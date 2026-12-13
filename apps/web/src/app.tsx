@@ -4,11 +4,12 @@ import {
   ClipboardCheck,
   ClipboardList,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   Navigate,
   NavLink,
@@ -26,6 +27,12 @@ import { EmployeesPage } from "./employees/employees-page";
 import { EmployeeProfilePage } from "./employees/profile-page";
 import { SchedulePage } from "./schedule/schedule-page";
 import { Brand, ErrorNotice, Spinner } from "./ui/components";
+
+const DashboardPage = lazy(() =>
+  import("./dashboard/dashboard-page").then(({ DashboardPage }) => ({
+    default: DashboardPage,
+  })),
+);
 
 function RequireSession() {
   const { state } = useAuth();
@@ -81,6 +88,9 @@ function AppShell() {
           {!state.user.mustChangePassword &&
             (admin ? (
               <>
+                <NavLink to="/admin/dashboard" className="nav-link">
+                  <LayoutDashboard size={19} aria-hidden="true" /> Dashboard
+                </NavLink>
                 <NavLink to="/admin/employees" className="nav-link">
                   <UsersRound size={19} aria-hidden="true" /> Karyawan
                 </NavLink>
@@ -178,6 +188,14 @@ export function App() {
         <Route element={<AppShell />}>
           <Route path="/change-password" element={<ChangePasswordPage />} />
           <Route element={<RequireRole role="ADMIN" />}>
+            <Route
+              path="/admin/dashboard"
+              element={
+                <Suspense fallback={<Spinner label="Memuat dashboard…" />}>
+                  <DashboardPage />
+                </Suspense>
+              }
+            />
             <Route path="/admin/employees" element={<EmployeesPage />} />
             <Route path="/admin/schedule" element={<SchedulePage />} />
             <Route

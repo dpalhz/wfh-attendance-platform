@@ -3,6 +3,7 @@ syntax = "proto3";
 package storage.v1;
 
 import "common.proto";
+import "attendance.proto";
 
 service StorageService {
   rpc CheckHealth(common.v1.HealthRequest) returns (common.v1.HealthResponse);
@@ -11,6 +12,7 @@ service StorageService {
   rpc GetFile(FileRequest) returns (File);
   rpc PresignDownload(FileRequest) returns (PresignedDownload);
   rpc PresignCorrectionEvidence(CorrectionEvidenceDownloadRequest) returns (PresignedDownload);
+  rpc PresignAttendancePhoto(attendance.v1.AttendancePhotoRequest) returns (PresignedDownload);
 }
 
 enum FilePurpose {

@@ -5,7 +5,11 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from "@nestjs/common";
-import { maxListSearchLength, uuidPattern } from "@wfh/contracts";
+import {
+  maxListPageSize,
+  maxListSearchLength,
+  uuidPattern,
+} from "@wfh/contracts";
 import type { Employee } from "@wfh/contracts/generated/employee/v1/Employee";
 import type { GetEligibilityWindowsRequest__Output } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsRequest";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
@@ -274,6 +278,19 @@ export class EmployeeService
       timezone,
     );
     return { windows };
+  }
+
+  async identities(ids: string[], metadata: Metadata) {
+    this.admin(await this.auth.actor(metadata));
+    if (ids.length > maxListPageSize) {
+      throw employeeError(status.INVALID_ARGUMENT, "Too many employee IDs.");
+    }
+    const uniqueIds = [...new Set(ids.map(resourceId))];
+    return {
+      employees: uniqueIds.length
+        ? await this.repository.identities(uniqueIds)
+        : [],
+    };
   }
 
   async update(request: UpdateEmployeeRequest__Output, metadata: Metadata) {

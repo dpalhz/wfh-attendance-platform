@@ -8,6 +8,8 @@ import {
   uuidPattern,
 } from "@wfh/contracts";
 import type { CorrectionEvidence__Output } from "@wfh/contracts/generated/attendance/v1/CorrectionEvidence";
+import type { AttendancePhoto__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhoto";
+import type { AttendancePhotoRequest } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
 import type { CorrectionEvidenceRequest } from "@wfh/contracts/generated/attendance/v1/CorrectionEvidenceRequest";
 import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
@@ -24,6 +26,11 @@ interface AuthRpc {
 }
 
 interface AttendanceRpc {
+  resolveAttendancePhoto(
+    input: AttendancePhotoRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<AttendancePhoto__Output>;
   resolveCorrectionEvidence(
     input: CorrectionEvidenceRequest,
     metadata: Metadata,
@@ -63,6 +70,16 @@ export class StorageAuth {
     );
     return this.invoke((options) =>
       rpc.resolveCorrectionEvidence({ correctionId }, metadata, options),
+    );
+  }
+
+  attendancePhoto(input: AttendancePhotoRequest, incoming: Metadata) {
+    const { metadata } = this.credentials(incoming);
+    const rpc = this.attendance.getService<AttendanceRpc>(
+      grpcServices.attendance.service,
+    );
+    return this.invoke((options) =>
+      rpc.resolveAttendancePhoto(input, metadata, options),
     );
   }
 

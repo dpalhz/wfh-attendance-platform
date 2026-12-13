@@ -12,6 +12,7 @@ service EmployeeService {
   rpc ListEmployees(ListEmployeesRequest) returns (ListEmployeesResponse);
   rpc SearchEmployeeIds(SearchEmployeeIdsRequest) returns (stream SearchEmployeeIdsResponse);
   rpc GetEligibilityWindows(GetEligibilityWindowsRequest) returns (GetEligibilityWindowsResponse);
+  rpc GetEmployeeIdentities(GetEmployeeIdentitiesRequest) returns (GetEmployeeIdentitiesResponse);
   rpc UpdateEmployee(UpdateEmployeeRequest) returns (Employee);
   rpc DeactivateEmployee(EmployeeRequest) returns (common.v1.Empty);
   rpc ResetPassword(EmployeeRequest) returns (auth.v1.EmployeeCredentials);
@@ -76,6 +77,20 @@ message GetEligibilityWindowsRequest {
 
 message GetEligibilityWindowsResponse {
   repeated common.v1.EmployeeEligibilityWindow windows = 1;
+}
+
+message GetEmployeeIdentitiesRequest {
+  repeated string employee_ids = 1;
+}
+
+message GetEmployeeIdentitiesResponse {
+  repeated EmployeeIdentity employees = 1;
+}
+
+message EmployeeIdentity {
+  string employee_id = 1;
+  string employee_number = 2;
+  string full_name = 3;
 }
 
 message UpdateEmployeeRequest {

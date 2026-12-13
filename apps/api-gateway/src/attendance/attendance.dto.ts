@@ -54,4 +54,13 @@ export class AdminListAttendanceDto extends ListAttendanceDto {
   @MaxLength(maxListSearchLength)
   @IsOptional()
   search?: string;
+
+  @IsIn(["true", "false"])
+  @IsOptional()
+  includeEmployee?: "true" | "false";
+}
+
+export class AttendancePhotoQueryDto {
+  @IsIn(["CHECK_IN", "CHECK_OUT"])
+  type!: "CHECK_IN" | "CHECK_OUT";
 }

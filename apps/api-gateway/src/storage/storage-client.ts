@@ -6,6 +6,7 @@ import {
   grpcServices,
   requestIdHeader,
 } from "@wfh/contracts";
+import type { AttendancePhotoRequest } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
 import type { CorrectionEvidenceDownloadRequest } from "@wfh/contracts/generated/storage/v1/CorrectionEvidenceDownloadRequest";
 import type { File__Output } from "@wfh/contracts/generated/storage/v1/File";
 import type { FileRequest } from "@wfh/contracts/generated/storage/v1/FileRequest";
@@ -18,6 +19,11 @@ import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
 
 interface StorageRpc {
+  presignAttendancePhoto(
+    input: AttendancePhotoRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<PresignedDownload__Output>;
   presignUpload(
     input: PresignUploadRequest,
     metadata: Metadata,
@@ -68,6 +74,15 @@ export class StorageClient {
   ) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.presignCorrectionEvidence({ correctionId }, metadata, options),
+    );
+  }
+
+  presignAttendancePhoto(
+    input: AttendancePhotoRequest,
+    request: AuthenticatedRequest,
+  ) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.presignAttendancePhoto(input, metadata, options),
     );
   }
 

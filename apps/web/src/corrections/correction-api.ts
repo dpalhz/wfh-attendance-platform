@@ -1,4 +1,5 @@
 import { ApiError, errorMessage } from "../api/http";
+import { fetchPrivateImage } from "../api/private-image";
 import type { AuthenticatedApiRequest } from "../auth/session";
 
 declare const __CORRECTION_EVIDENCE_MAX_BYTES__: number;
@@ -88,22 +89,16 @@ export function decideCorrection(
   });
 }
 
-export async function loadCorrectionEvidence(
+export function loadCorrectionEvidence(
   request: AuthenticatedApiRequest,
   correctionId: string,
   signal: AbortSignal,
 ) {
-  const { downloadUrl } = await request<{ downloadUrl: string }>(
+  return fetchPrivateImage(
+    request,
     `/corrections/${correctionId}/evidence`,
-    { signal },
-  );
-  const result = await fetch(downloadUrl, {
-    credentials: "omit",
-    cache: "no-store",
     signal,
-  });
-  if (!result.ok) throw new ApiError(result.status);
-  return result.blob();
+  );
 }
 
 export function correctionError(error: unknown, fallback: string) {

@@ -13,6 +13,8 @@ import type { Employee__Output } from "@wfh/contracts/generated/employee/v1/Empl
 import type { EmployeeRequest } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
 import type { GetEligibilityWindowsRequest } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsRequest";
 import type { GetEligibilityWindowsResponse__Output } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsResponse";
+import type { GetEmployeeIdentitiesRequest } from "@wfh/contracts/generated/employee/v1/GetEmployeeIdentitiesRequest";
+import type { GetEmployeeIdentitiesResponse__Output } from "@wfh/contracts/generated/employee/v1/GetEmployeeIdentitiesResponse";
 import type { ListEmployeesRequest } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { ListEmployeesResponse__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesResponse";
 import type { UpdateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
@@ -22,6 +24,11 @@ import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
 
 interface EmployeeRpc {
+  getEmployeeIdentities(
+    input: GetEmployeeIdentitiesRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<GetEmployeeIdentitiesResponse__Output>;
   createEmployee(
     request: CreateEmployeeRequest,
     metadata: Metadata,
@@ -87,6 +94,12 @@ export class EmployeeClient {
   ) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.getEligibilityWindows(input, metadata, options),
+    );
+  }
+
+  identities(employeeIds: string[], request: AuthenticatedRequest) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.getEmployeeIdentities({ employeeIds }, metadata, options),
     );
   }
 

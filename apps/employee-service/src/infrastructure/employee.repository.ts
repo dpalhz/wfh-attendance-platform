@@ -120,6 +120,22 @@ export class EmployeeRepository {
     return rows;
   }
 
+  async identities(ids: string[]) {
+    const [rows] = await this.database.pool.execute<
+      (RowDataPacket & {
+        employeeId: string;
+        employeeNumber: string;
+        fullName: string;
+      })[]
+    >(
+      `SELECT id AS employeeId, employee_number AS employeeNumber, full_name AS fullName
+       FROM employees WHERE lifecycle_state IN ('READY', 'DELETING')
+         AND id IN (${ids.map(() => "?").join(", ")})`,
+      ids,
+    );
+    return rows;
+  }
+
   async insertDraft(id: string, actorId: string, input: EmployeeWrite) {
     await this.database.pool.execute(
       `INSERT INTO employees (id, employee_number, full_name, email_encrypted, email_blind_index,

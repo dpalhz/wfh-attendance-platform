@@ -8,6 +8,8 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -18,11 +20,14 @@ import type { Attendance__Output } from "@wfh/contracts/generated/attendance/v1/
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
+import { EmployeeClient } from "../employee/employee-client";
 import { rpcPagination } from "../pagination.dto";
 import { getRequestId } from "../request-logging";
+import { StorageClient } from "../storage/storage-client";
 import { AttendanceClient } from "./attendance-client";
 import {
   AdminListAttendanceDto,
+  AttendancePhotoQueryDto,
   ListAttendanceDto,
   RecordCheckpointDto,
 } from "./attendance.dto";
@@ -50,7 +55,11 @@ function attendanceResponse(row: Attendance__Output) {
 
 @Controller("attendance")
 export class AttendanceController {
-  constructor(private readonly attendance: AttendanceClient) {}
+  constructor(
+    private readonly attendance: AttendanceClient,
+    private readonly employees: EmployeeClient,
+    private readonly storage: StorageClient,
+  ) {}
 
   @Post("check-in")
   @HttpCode(HttpStatus.OK)
@@ -101,6 +110,20 @@ export class AttendanceController {
     return this.list(query, request, query);
   }
 
+  @Get(":id/photo")
+  @Header("Cache-Control", "no-store")
+  @Permissions("attendance.read.all")
+  photo(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: AttendancePhotoQueryDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.storage.presignAttendancePhoto(
+      { attendanceId: id, type: `CHECKPOINT_TYPE_${query.type}` },
+      request,
+    );
+  }
+
   private async record(
     type: "CHECKPOINT_TYPE_CHECK_IN" | "CHECKPOINT_TYPE_CHECK_OUT",
     dto: RecordCheckpointDto,
@@ -127,7 +150,7 @@ export class AttendanceController {
   private async list(
     query: ListAttendanceDto,
     request: AuthenticatedRequest,
-    filters?: Pick<AdminListAttendanceDto, "employeeId" | "search">,
+    filters?: AdminListAttendanceDto,
   ) {
     const result = await this.attendance.list(
       {
@@ -144,8 +167,23 @@ export class AttendanceController {
       request,
     );
     if (!result.pageInfo) throw new BadGatewayException();
+    const data = result.attendance.map(attendanceResponse);
+    if (filters?.includeEmployee === "true" && data.length) {
+      const ids = [...new Set(data.map((row) => row.employeeId))];
+      const { employees } = await this.employees.identities(ids, request);
+      const byId = new Map(
+        employees.map((employee) => [employee.employeeId, employee]),
+      );
+      return {
+        data: data.map((row) => ({
+          ...row,
+          employee: byId.get(row.employeeId) ?? null,
+        })),
+        meta: result.pageInfo,
+      };
+    }
     return {
-      data: result.attendance.map(attendanceResponse),
+      data,
       meta: result.pageInfo,
     };
   }

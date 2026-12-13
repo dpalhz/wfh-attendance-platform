@@ -1,6 +1,7 @@
 import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
+import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
 import type { GetDailyAttendanceCountsRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
 import type { GetScheduleRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetScheduleRequest";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
@@ -33,6 +34,11 @@ export class AttendanceController {
     metadata: Metadata,
   ) {
     return this.attendance.dailyCounts(request, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "ResolveAttendancePhoto")
+  resolvePhoto(request: AttendancePhotoRequest__Output, metadata: Metadata) {
+    return this.attendance.resolvePhoto(request, metadata);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "GetSchedule")

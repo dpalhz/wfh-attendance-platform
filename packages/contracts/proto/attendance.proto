@@ -15,6 +15,7 @@ service AttendanceService {
   rpc GetSchedule(GetScheduleRequest) returns (WorkSchedule);
   rpc SetSchedule(SetScheduleRequest) returns (WorkSchedule);
   rpc GetDailyAttendanceCounts(GetDailyAttendanceCountsRequest) returns (GetDailyAttendanceCountsResponse);
+  rpc ResolveAttendancePhoto(AttendancePhotoRequest) returns (AttendancePhoto);
 }
 
 // Calendar dates use YYYY-MM-DD in Asia/Jakarta. Timestamps use RFC 3339 UTC.
@@ -172,4 +173,15 @@ message DailyAttendanceCounts {
   uint32 eligible_checked_out = 7;
   uint32 eligible_on_time = 8;
   uint32 eligible_late = 9;
+}
+
+message AttendancePhotoRequest {
+  string attendance_id = 1;
+  CheckpointType type = 2;
+}
+
+message AttendancePhoto {
+  string owner_id = 1;
+  string file_id = 2;
+  bool correction_evidence = 3;
 }

@@ -1,5 +1,7 @@
 import {
   CalendarCheck,
+  ClipboardCheck,
+  ClipboardList,
   KeyRound,
   LogOut,
   UserRound,
@@ -18,6 +20,7 @@ import { errorMessage } from "./api/http";
 import { AttendancePage } from "./attendance/attendance-page";
 import { ChangePasswordPage, LoginPage } from "./auth/auth-pages";
 import { destination, useAuth, type SessionUser } from "./auth/session";
+import { CorrectionsPage } from "./corrections/corrections-page";
 import { EmployeesPage } from "./employees/employees-page";
 import { EmployeeProfilePage } from "./employees/profile-page";
 import { Brand, ErrorNotice, Spinner } from "./ui/components";
@@ -75,13 +78,21 @@ function AppShell() {
         <nav className="sidebar-nav" aria-label="Navigasi utama">
           {!state.user.mustChangePassword &&
             (admin ? (
-              <NavLink to="/admin/employees" className="nav-link">
-                <UsersRound size={19} aria-hidden="true" /> Karyawan
-              </NavLink>
+              <>
+                <NavLink to="/admin/employees" className="nav-link">
+                  <UsersRound size={19} aria-hidden="true" /> Karyawan
+                </NavLink>
+                <NavLink to="/admin/corrections" className="nav-link">
+                  <ClipboardCheck size={19} aria-hidden="true" /> Review koreksi
+                </NavLink>
+              </>
             ) : (
               <>
                 <NavLink to="/employee/attendance" className="nav-link">
                   <CalendarCheck size={19} aria-hidden="true" /> Absensi
+                </NavLink>
+                <NavLink to="/employee/corrections" className="nav-link">
+                  <ClipboardList size={19} aria-hidden="true" /> Koreksi absensi
                 </NavLink>
                 <NavLink to="/employee" className="nav-link" end>
                   <UserRound size={19} aria-hidden="true" /> Profil saya
@@ -163,10 +174,18 @@ export function App() {
           <Route path="/change-password" element={<ChangePasswordPage />} />
           <Route element={<RequireRole role="ADMIN" />}>
             <Route path="/admin/employees" element={<EmployeesPage />} />
+            <Route
+              path="/admin/corrections"
+              element={<CorrectionsPage admin />}
+            />
           </Route>
           <Route element={<RequireRole role="EMPLOYEE" />}>
             <Route path="/employee/attendance" element={<AttendancePage />} />
             <Route path="/employee" element={<EmployeeProfilePage />} />
+            <Route
+              path="/employee/corrections"
+              element={<CorrectionsPage admin={false} />}
+            />
           </Route>
         </Route>
       </Route>

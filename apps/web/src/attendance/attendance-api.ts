@@ -1,8 +1,11 @@
 import { ApiError, errorMessage } from "../api/http";
-import type { useAuth } from "../auth/session";
-import { attendanceConfig } from "./attendance-config";
-
-type Request = ReturnType<typeof useAuth>["request"];
+import {
+  PutError,
+  uploadAndConfirmFile,
+  type FileUploadAttempt,
+  type FileUploadProgress,
+} from "../api/file-upload";
+import type { AuthenticatedApiRequest } from "../auth/session";
 
 export type CheckpointKind = "CHECK_IN" | "CHECK_OUT";
 
@@ -34,7 +37,7 @@ export interface HistoryFilters {
 }
 
 export function listMyAttendance(
-  request: Request,
+  request: AuthenticatedApiRequest,
   input: Partial<HistoryFilters> & { page?: number; pageSize?: number },
   signal: AbortSignal,
 ) {
@@ -50,22 +53,12 @@ export function listMyAttendance(
   }>(`/attendance/me?${query}`, { signal });
 }
 
-interface UploadCapability {
-  fileId: string;
-  uploadUrl: string;
-  requiredHeaders: Record<string, string>;
-  expiresAt: string;
-}
-
-export interface SubmissionAttempt {
+export interface SubmissionAttempt extends FileUploadAttempt {
   key: string;
-  capability?: UploadCapability;
-  uploaded: boolean;
-  confirmed: boolean;
 }
 
-type SubmissionStage = "prepare" | "upload" | "confirm" | "record";
-export type SubmissionProgress = { stage: SubmissionStage; percent?: number };
+export type SubmissionProgress =
+  FileUploadProgress | { stage: "record"; percent?: undefined };
 
 export class AttendanceSubmissionError extends Error {
   constructor(
@@ -76,109 +69,35 @@ export class AttendanceSubmissionError extends Error {
   }
 }
 
-class PutError extends Error {
-  constructor(readonly status: number) {
-    super("Photo upload failed");
-  }
-}
-
-function uploadPhoto(
-  capability: UploadCapability,
-  photo: Blob,
-  signal: AbortSignal,
-  onProgress: (percent: number) => void,
-) {
-  return new Promise<void>((resolve, reject) => {
-    signal.throwIfAborted();
-    const xhr = new XMLHttpRequest();
-    const abort = () => xhr.abort();
-
-    xhr.upload.onprogress = ({ loaded }) =>
-      onProgress(Math.min(100, Math.round((loaded / photo.size) * 100)));
-    xhr.open("PUT", capability.uploadUrl);
-    xhr.timeout = attendanceConfig.uploadTimeoutMs;
-    for (const [header, value] of Object.entries(capability.requiredHeaders)) {
-      xhr.setRequestHeader(header, value);
-    }
-    xhr.onload = () => {
-      if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 412)
-        resolve();
-      else reject(new PutError(xhr.status));
-    };
-    xhr.onerror = xhr.ontimeout = () => reject(new PutError(0));
-    xhr.onabort = () => reject(signal.reason);
-    xhr.onloadend = () => signal.removeEventListener("abort", abort);
-    signal.addEventListener("abort", abort, { once: true });
-    xhr.send(photo);
-  });
-}
-
 export async function submitAttendance(
-  request: Request,
+  request: AuthenticatedApiRequest,
   kind: CheckpointKind,
   photo: Blob,
   attempt: SubmissionAttempt,
   signal: AbortSignal,
   report: (progress: SubmissionProgress) => void,
 ) {
-  function advance(next: SubmissionStage, percent?: number) {
-    report({ stage: next, percent });
-  }
-
   try {
-    if (
-      !attempt.capability ||
-      (!attempt.uploaded &&
-        Date.parse(attempt.capability.expiresAt) <= Date.now())
-    ) {
-      advance("prepare");
-      attempt.capability = await request<UploadCapability>(
-        "/files/presign-upload",
-        {
-          method: "POST",
-          body: { purpose: kind, mimeType: photo.type, sizeBytes: photo.size },
-          signal,
-        },
-      );
-    }
-    const capability = attempt.capability;
-    if (!attempt.uploaded) {
-      advance("upload", 0);
-      await uploadPhoto(capability, photo, signal, (percent) =>
-        report({ stage: "upload", percent }),
-      );
-      attempt.uploaded = true;
-    }
-    if (!attempt.confirmed) {
-      advance("confirm");
-      await request(`/files/${capability.fileId}/confirm`, {
-        method: "POST",
-        signal,
-      });
-      attempt.confirmed = true;
-    }
-    advance("record");
+    const fileId = await uploadAndConfirmFile(
+      request,
+      kind,
+      photo,
+      attempt,
+      signal,
+      report,
+    );
+    report({ stage: "record" });
     return await request<AttendanceRecord>(
       `/attendance/${kind === "CHECK_IN" ? "check-in" : "check-out"}`,
       {
         method: "POST",
-        body: { fileId: capability.fileId },
+        body: { fileId },
         headers: { "Idempotency-Key": attempt.key },
         signal,
       },
     );
   } catch (error) {
     if (signal.aborted) throw error;
-    // These responses leave the photo unbound, so the next retry can sign another PUT.
-    if (
-      (error instanceof PutError && error.status === 403) ||
-      (error instanceof ApiError &&
-        !attempt.confirmed &&
-        (error.status === 404 || error.status === 409))
-    ) {
-      attempt.capability = undefined;
-      attempt.uploaded = false;
-    }
     if (error instanceof PutError) {
       throw new AttendanceSubmissionError(
         error.status === 403

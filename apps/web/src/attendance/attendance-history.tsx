@@ -1,15 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { errorMessage } from "../api/http";
 import { useAuth } from "../auth/session";
-import {
-  ErrorNotice,
-  Field,
-  Pagination,
-  Spinner,
-  StatusSelect,
-} from "../ui/components";
+import { ErrorNotice, Pagination, Spinner } from "../ui/components";
+import { DateStatusFilterForm } from "../ui/date-status-filters";
 import {
   attendanceStatusLabels,
   listMyAttendance,
@@ -70,10 +65,8 @@ function HistoryRow({ row }: { row: AttendanceRecord }) {
 
 export function AttendanceHistory() {
   const { request } = useAuth();
-  const [draft, setDraft] = useState<HistoryFilters>(emptyFilters);
   const [filters, setFilters] = useState<HistoryFilters>(emptyFilters);
   const [page, setPage] = useState(1);
-  const [dateError, setDateError] = useState<string>();
   const history = useQuery({
     queryKey: ["attendance", "me", "history", filters, page],
     queryFn: ({ signal }) =>
@@ -85,28 +78,6 @@ export function AttendanceHistory() {
   const filtered = Boolean(
     filters.dateFrom || filters.dateTo || filters.status,
   );
-  const canReset =
-    filtered || Boolean(draft.dateFrom || draft.dateTo || draft.status);
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo) {
-      setDateError(
-        "Tanggal akhir harus sama dengan atau sesudah tanggal awal.",
-      );
-      return;
-    }
-    setDateError(undefined);
-    setPage(1);
-    setFilters(draft);
-  }
-
-  function reset() {
-    setDateError(undefined);
-    setDraft(emptyFilters);
-    setFilters(emptyFilters);
-    setPage(1);
-  }
 
   return (
     <section
@@ -115,74 +86,16 @@ export function AttendanceHistory() {
     >
       <div className="history-toolbar">
         <h2 id="attendance-history-title">Riwayat absensi</h2>
-        <form className="history-filters" onSubmit={apply} noValidate>
-          <Field id="attendance-date-from" label="Dari tanggal">
-            <input
-              id="attendance-date-from"
-              type="date"
-              value={draft.dateFrom}
-              onChange={(event) => {
-                setDateError(undefined);
-                setDraft({ ...draft, dateFrom: event.target.value });
-              }}
-            />
-          </Field>
-          <Field id="attendance-date-to" label="Sampai tanggal">
-            <input
-              id="attendance-date-to"
-              type="date"
-              value={draft.dateTo}
-              aria-invalid={dateError ? true : undefined}
-              aria-describedby={dateError ? "attendance-date-error" : undefined}
-              onChange={(event) => {
-                setDateError(undefined);
-                setDraft({ ...draft, dateTo: event.target.value });
-              }}
-            />
-          </Field>
-          <Field id="attendance-status" label="Status">
-            <StatusSelect
-              id="attendance-status"
-              value={draft.status}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  status: event.target.value as HistoryFilters["status"],
-                })
-              }
-            >
-              <option value="">Semua status</option>
-              {Object.entries(attendanceStatusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </StatusSelect>
-          </Field>
-          <div className="history-filter-actions">
-            <button className="button button-secondary" type="submit">
-              Terapkan
-            </button>
-            {canReset && (
-              <button
-                className="button button-secondary"
-                type="button"
-                onClick={reset}
-              >
-                Reset
-              </button>
-            )}
-          </div>
-          {dateError && (
-            <p
-              id="attendance-date-error"
-              className="field-error history-date-error"
-              role="alert"
-            >
-              {dateError}
-            </p>
-          )}
-        </form>
+        <DateStatusFilterForm
+          prefix="attendance"
+          applied={filters}
+          defaults={emptyFilters}
+          labels={attendanceStatusLabels}
+          onApply={(next) => {
+            setFilters(next);
+            setPage(1);
+          }}
+        />
       </div>
       {history.isPending ? (
         <Spinner label="Memuat riwayat absensi…" />

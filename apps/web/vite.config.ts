@@ -3,11 +3,12 @@ import react from "@vitejs/plugin-react";
 import { parse } from "ini";
 import { defineConfig } from "vite";
 
-const { web, attendance } = parse(
+const { web, attendance, corrections } = parse(
   readFileSync(new URL("./config.ini", import.meta.url), "utf8"),
 ) as {
   web?: { host?: unknown; port?: unknown; api_url?: unknown };
   attendance?: Record<string, unknown>;
+  corrections?: Record<string, unknown>;
 };
 const host = web?.host;
 const port = typeof web?.port === "string" ? Number(web.port) : NaN;
@@ -41,11 +42,20 @@ if (
   throw new Error("Set valid [attendance] settings in config.ini");
 }
 new Intl.DateTimeFormat("id-ID", { timeZone: timezone });
+const evidenceMaxBytes = Number(corrections?.evidence_max_bytes);
+if (
+  !Number.isInteger(evidenceMaxBytes) ||
+  evidenceMaxBytes < 1 ||
+  evidenceMaxBytes > 1_048_576
+) {
+  throw new Error("Set a valid [corrections] evidence_max_bytes in config.ini");
+}
 
 export default defineConfig({
   plugins: [react()],
   define: {
     __API_URL__: JSON.stringify(apiUrl.replace(/\/+$/, "")),
+    __CORRECTION_EVIDENCE_MAX_BYTES__: JSON.stringify(evidenceMaxBytes),
     __ATTENDANCE_CONFIG__: JSON.stringify({
       timezone,
       photoMaxEdge,

@@ -29,13 +29,18 @@ type SessionState =
   | { phase: "signed-out"; reason?: SignOutReason }
   | { phase: "signed-in"; user: SessionUser };
 
+export type AuthenticatedApiRequest = <T>(
+  path: string,
+  options?: Omit<ApiOptions, "token">,
+) => Promise<T>;
+
 interface AuthContextValue {
   state: SessionState;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   clearSession: (reason?: SignOutReason) => void;
   retrySession: () => void;
-  request: <T>(path: string, options?: Omit<ApiOptions, "token">) => Promise<T>;
+  request: AuthenticatedApiRequest;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);

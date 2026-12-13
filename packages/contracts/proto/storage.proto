@@ -10,6 +10,7 @@ service StorageService {
   rpc ConfirmUpload(FileRequest) returns (File);
   rpc GetFile(FileRequest) returns (File);
   rpc PresignDownload(FileRequest) returns (PresignedDownload);
+  rpc PresignCorrectionEvidence(CorrectionEvidenceDownloadRequest) returns (PresignedDownload);
 }
 
 enum FilePurpose {
@@ -33,6 +34,10 @@ message PresignUploadRequest {
 
 message FileRequest {
   string file_id = 1;
+}
+
+message CorrectionEvidenceDownloadRequest {
+  string correction_id = 1;
 }
 
 message PresignedUpload {

@@ -11,6 +11,7 @@ service AttendanceService {
   rpc SubmitCorrection(SubmitCorrectionRequest) returns (Correction);
   rpc ListCorrections(ListCorrectionsRequest) returns (ListCorrectionsResponse);
   rpc ReviewCorrection(ReviewCorrectionRequest) returns (Correction);
+  rpc ResolveCorrectionEvidence(CorrectionEvidenceRequest) returns (CorrectionEvidence);
   rpc GetSchedule(GetScheduleRequest) returns (WorkSchedule);
   rpc SetSchedule(SetScheduleRequest) returns (WorkSchedule);
 }
@@ -88,6 +89,7 @@ message SubmitCorrectionRequest {
   optional string requested_check_in_at = 3;
   optional string requested_check_out_at = 4;
   optional string evidence_file_id = 5;
+  optional string operation_id = 6;
 }
 
 message Correction {
@@ -98,6 +100,7 @@ message Correction {
   string created_at = 5;
   optional string rejection_reason = 6;
   optional string reviewed_at = 7;
+  optional string reviewed_by = 8;
 }
 
 message ListCorrectionsRequest {
@@ -117,6 +120,16 @@ message ReviewCorrectionRequest {
   string correction_id = 1;
   CorrectionAction action = 2;
   optional string reason = 3;
+  optional string idempotency_key = 4;
+}
+
+message CorrectionEvidenceRequest {
+  string correction_id = 1;
+}
+
+message CorrectionEvidence {
+  string owner_id = 1;
+  string file_id = 2;
 }
 
 message GetScheduleRequest {

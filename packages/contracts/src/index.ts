@@ -1,6 +1,13 @@
 import { resolve } from "node:path";
 
-export { attendanceStatuses, type AttendanceStatus } from "./attendance";
+export {
+  attendanceStatuses,
+  correctionStatuses,
+  correctionTextMaxBytes,
+  utcTimestampPattern,
+  type AttendanceStatus,
+  type CorrectionStatus,
+} from "./attendance";
 export {
   authorizationHeader,
   employeeAuthRpcKeyHeader,
@@ -11,7 +18,11 @@ export {
 } from "./auth";
 export type { HealthRequest } from "./generated/common/v1/HealthRequest";
 export type { HealthResponse__Output as HealthResponse } from "./generated/common/v1/HealthResponse";
-export { filePurposes, type StoragePurpose } from "./storage";
+export {
+  correctionEvidenceMaxBytes,
+  filePurposes,
+  type StoragePurpose,
+} from "./storage";
 
 export const requestIdHeader = "x-request-id";
 

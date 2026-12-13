@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import type { AttendanceStatus } from "@wfh/contracts";
 import { MysqlDatabase } from "@wfh/runtime";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
@@ -20,15 +21,32 @@ export interface RecordedCheckpoint extends AttendanceRow {
   fileId: string | null;
 }
 
-export interface NormalCheckpoint {
+interface CheckpointFields {
   id: string;
   employeeId: string;
   kind: CheckpointKind;
-  fileId: string;
-  capturedAt: Date;
   requestId: string;
   actorId: string;
 }
+
+export type NormalCheckpoint = CheckpointFields & {
+  source: "NORMAL";
+  fileId: string;
+  capturedAt: Date;
+};
+
+type ManualCheckpoint = CheckpointFields & {
+  source: "MANUAL";
+  fileId: string | null;
+  capturedAt: string;
+};
+
+type AuditAction =
+  | "CHECKPOINT_RECORDED"
+  | "CORRECTION_SUBMITTED"
+  | "CORRECTION_APPROVED"
+  | "CORRECTION_REJECTED"
+  | "CORRECTION_CANCELLED";
 
 interface EffectiveCheckpoint extends RowDataPacket {
   kind: CheckpointKind;
@@ -90,29 +108,30 @@ export class AttendanceRepository {
     return rows[0] ?? null;
   }
 
-  async ensureDay(
+  async lockDay(
     connection: PoolConnection,
-    id: string,
+    employeeId: string,
     date: string,
-    checkpoint: NormalCheckpoint,
+    actorId: string,
   ) {
     await connection.execute(
       `INSERT INTO attendances (id, employee_id, attendance_date, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE id = id`,
-      [id, checkpoint.employeeId, date, checkpoint.actorId, checkpoint.actorId],
+      [randomUUID(), employeeId, date, actorId, actorId],
     );
+    return this.findByEmployeeDate(employeeId, date, connection);
   }
 
   async appendCheckpoint(
     connection: PoolConnection,
     attendanceId: string,
-    checkpoint: NormalCheckpoint,
+    checkpoint: NormalCheckpoint | ManualCheckpoint,
   ) {
     await connection.execute(
       `INSERT INTO attendance_checkpoints
         (id, attendance_id, employee_id, type, captured_at, file_id, source, request_id, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'NORMAL', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         checkpoint.id,
         attendanceId,
@@ -120,6 +139,7 @@ export class AttendanceRepository {
         checkpoint.kind,
         checkpoint.capturedAt,
         checkpoint.fileId,
+        checkpoint.source,
         checkpoint.requestId,
         checkpoint.actorId,
         checkpoint.actorId,
@@ -176,22 +196,25 @@ export class AttendanceRepository {
   async appendAudit(
     connection: PoolConnection,
     input: {
-      id: string;
-      attendanceId: string;
+      attendanceId?: string;
+      correctionId?: string;
       actorId: string;
-      before: object;
+      action: AuditAction;
+      before: object | null;
       after: object;
     },
   ) {
     await connection.execute(
       `INSERT INTO attendance_audit_logs
-        (id, attendance_id, actor_id, action, before_data, after_data, created_by, updated_by)
-       VALUES (?, ?, ?, 'CHECKPOINT_RECORDED', ?, ?, ?, ?)`,
+        (id, attendance_id, correction_id, actor_id, action, before_data, after_data, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        input.id,
-        input.attendanceId,
+        randomUUID(),
+        input.attendanceId ?? null,
+        input.correctionId ?? null,
         input.actorId,
-        JSON.stringify(input.before),
+        input.action,
+        input.before ? JSON.stringify(input.before) : null,
         JSON.stringify(input.after),
         input.actorId,
         input.actorId,

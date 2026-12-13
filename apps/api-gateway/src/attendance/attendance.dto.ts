@@ -16,9 +16,9 @@ export class RecordCheckpointDto {
   fileId!: string;
 }
 
-const datePattern = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+export const attendanceDatePattern = /^[1-9]\d{3}-\d{2}-\d{2}$/;
 
-export class ListAttendanceDto {
+export class DateRangePageDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -33,16 +33,18 @@ export class ListAttendanceDto {
   @IsOptional()
   pageSize?: number;
 
-  @Matches(datePattern)
+  @Matches(attendanceDatePattern)
   @IsDateString({ strict: true })
   @IsOptional()
   dateFrom?: string;
 
-  @Matches(datePattern)
+  @Matches(attendanceDatePattern)
   @IsDateString({ strict: true })
   @IsOptional()
   dateTo?: string;
+}
 
+export class ListAttendanceDto extends DateRangePageDto {
   @IsIn(attendanceStatuses)
   @IsOptional()
   status?: AttendanceStatus;

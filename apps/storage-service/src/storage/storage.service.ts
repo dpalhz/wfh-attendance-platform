@@ -159,6 +159,26 @@ export class StorageService
     return this.objects.presignDownload(row.objectKey, row.mimeType);
   }
 
+  async presignCorrectionEvidence(correctionId: string, metadata: Metadata) {
+    if (!uuidPattern.test(correctionId)) {
+      throw storageError(status.INVALID_ARGUMENT, "Invalid correction ID.");
+    }
+    const association = await this.auth.correctionEvidence(
+      correctionId,
+      metadata,
+    );
+    const row = requireFile(
+      await this.repository.findOwnedFile(
+        association.fileId,
+        association.ownerId,
+      ),
+    );
+    if (row.purpose !== "CORRECTION_EVIDENCE" || row.status !== "READY") {
+      throw storageError(status.NOT_FOUND, "Evidence file not found.");
+    }
+    return this.objects.presignDownload(row.objectKey, row.mimeType);
+  }
+
   private async cleanupPending() {
     if (this.cleaning) return;
     this.cleaning = true;

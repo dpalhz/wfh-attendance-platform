@@ -18,6 +18,14 @@ import { StorageService } from "./storage/storage.service";
         transport: Transport.GRPC,
         options: { ...grpcOptions("auth"), url: storageConfig.authTarget },
       },
+      {
+        name: "attendance",
+        transport: Transport.GRPC,
+        options: {
+          ...grpcOptions("attendance"),
+          url: storageConfig.attendanceTarget,
+        },
+      },
     ]),
   ],
   controllers: [HealthController, StorageController],

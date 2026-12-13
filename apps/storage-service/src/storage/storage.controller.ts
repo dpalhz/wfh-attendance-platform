@@ -1,6 +1,7 @@
 import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
+import type { CorrectionEvidenceDownloadRequest__Output } from "@wfh/contracts/generated/storage/v1/CorrectionEvidenceDownloadRequest";
 import type { FileRequest__Output } from "@wfh/contracts/generated/storage/v1/FileRequest";
 import type { PresignUploadRequest__Output } from "@wfh/contracts/generated/storage/v1/PresignUploadRequest";
 import { serviceConfig } from "../config";
@@ -28,5 +29,16 @@ export class StorageController {
   @GrpcMethod(serviceConfig.rpcServiceName, "PresignDownload")
   presignDownload(request: FileRequest__Output, metadata: Metadata) {
     return this.storage.presignDownload(request.fileId, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "PresignCorrectionEvidence")
+  presignCorrectionEvidence(
+    request: CorrectionEvidenceDownloadRequest__Output,
+    metadata: Metadata,
+  ) {
+    return this.storage.presignCorrectionEvidence(
+      request.correctionId,
+      metadata,
+    );
   }
 }

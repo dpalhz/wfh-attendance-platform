@@ -5,3 +5,4 @@ export const filePurposes = [
 ] as const;
 
 export type StoragePurpose = (typeof filePurposes)[number];
+export const correctionEvidenceMaxBytes = 1_048_576;

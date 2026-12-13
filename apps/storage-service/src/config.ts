@@ -1,4 +1,5 @@
 import { loadConfig, readGrpcServiceConfig } from "@wfh/runtime";
+import { correctionEvidenceMaxBytes } from "@wfh/contracts";
 
 const config = loadConfig(__dirname);
 const maxPresignTtlSeconds = 300;
@@ -23,6 +24,7 @@ function endpoint(key: string): string {
 export const storageConfig = {
   authTarget: config.required("grpc_clients", "auth"),
   authTimeoutMs: config.positiveInteger("grpc_clients", "timeout_ms"),
+  attendanceTarget: config.required("grpc_clients", "attendance"),
   internalEndpoint: endpoint("internal_endpoint"),
   browserEndpoint: endpoint("browser_endpoint"),
   region: config.required("storage", "region"),
@@ -43,7 +45,7 @@ export const storageConfig = {
   correctionMaxBytes: config.positiveInteger(
     "storage",
     "correction_evidence_max_bytes",
-    1_048_576,
+    correctionEvidenceMaxBytes,
   ),
   objectTimeoutMs: config.positiveInteger(
     "storage",

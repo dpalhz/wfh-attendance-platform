@@ -6,6 +6,7 @@ import {
   grpcServices,
   requestIdHeader,
 } from "@wfh/contracts";
+import type { CorrectionEvidenceDownloadRequest } from "@wfh/contracts/generated/storage/v1/CorrectionEvidenceDownloadRequest";
 import type { File__Output } from "@wfh/contracts/generated/storage/v1/File";
 import type { FileRequest } from "@wfh/contracts/generated/storage/v1/FileRequest";
 import type { PresignUploadRequest } from "@wfh/contracts/generated/storage/v1/PresignUploadRequest";
@@ -32,6 +33,11 @@ interface StorageRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<PresignedDownload__Output>;
+  presignCorrectionEvidence(
+    input: CorrectionEvidenceDownloadRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<PresignedDownload__Output>;
 }
 
 @Injectable()
@@ -53,6 +59,15 @@ export class StorageClient {
   presignDownload(fileId: string, request: AuthenticatedRequest) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.presignDownload({ fileId }, metadata, options),
+    );
+  }
+
+  presignCorrectionEvidence(
+    correctionId: string,
+    request: AuthenticatedRequest,
+  ) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.presignCorrectionEvidence({ correctionId }, metadata, options),
     );
   }
 

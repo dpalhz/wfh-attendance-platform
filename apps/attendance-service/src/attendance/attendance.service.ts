@@ -12,30 +12,14 @@ import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/a
 import { attendanceConfig } from "../config";
 import {
   AttendanceRepository,
-  type AttendanceRow,
   type CheckpointKind,
   type NormalCheckpoint,
   type RecordedCheckpoint,
 } from "../infrastructure/attendance.repository";
-import {
-  attendanceDay,
-  isCalendarDate,
-  utcTimestamp,
-} from "./attendance-dates";
+import { attendanceDay, isCalendarDate } from "./attendance-dates";
 import { attendanceError } from "./attendance-errors";
 import { AttendancePeers } from "./attendance-peers";
-
-function summary(row: AttendanceRow): Attendance {
-  return {
-    attendanceId: row.id,
-    employeeId: row.employeeId,
-    attendanceDate: row.attendanceDate,
-    checkInAt: utcTimestamp(row.checkInAt),
-    checkOutAt: utcTimestamp(row.checkOutAt),
-    checkInFileId: row.checkInFileId ?? undefined,
-    checkOutFileId: row.checkOutFileId ?? undefined,
-  };
-}
+import { attendanceSummary } from "./attendance-summary";
 
 function kindOf(type: RecordCheckpointRequest__Output["type"]): CheckpointKind {
   if (type === "CHECKPOINT_TYPE_CHECK_IN") return "CHECK_IN";
@@ -57,7 +41,7 @@ function replay(
       "Idempotency key is already in use.",
     );
   }
-  return summary(recorded);
+  return attendanceSummary(recorded);
 }
 
 @Injectable()
@@ -88,6 +72,7 @@ export class AttendanceService {
     }
     const checkpoint: NormalCheckpoint = {
       id: randomUUID(),
+      source: "NORMAL",
       capturedAt,
       employeeId: actor.employeeId,
       kind,
@@ -212,7 +197,7 @@ export class AttendanceService {
       offset,
     });
     return {
-      attendance: rows.map(summary),
+      attendance: rows.map(attendanceSummary),
       pageInfo: {
         page,
         pageSize,
@@ -224,16 +209,11 @@ export class AttendanceService {
 
   private recordCheckpoint(date: string, checkpoint: NormalCheckpoint) {
     return this.repository.transaction(async (connection) => {
-      await this.repository.ensureDay(
+      const previous = await this.repository.lockDay(
         connection,
-        randomUUID(),
-        date,
-        checkpoint,
-      );
-      const previous = await this.repository.findByEmployeeDate(
         checkpoint.employeeId,
         date,
-        connection,
+        checkpoint.actorId,
       );
       if (!previous) {
         throw attendanceError(
@@ -251,12 +231,12 @@ export class AttendanceService {
         previous,
         checkpoint.actorId,
       );
-      const result = summary(after);
+      const result = attendanceSummary(after);
       await this.repository.appendAudit(connection, {
-        id: randomUUID(),
+        action: "CHECKPOINT_RECORDED",
         attendanceId: previous.id,
         actorId: checkpoint.actorId,
-        before: summary(previous),
+        before: attendanceSummary(previous),
         after: {
           ...result,
           checkpoint: {

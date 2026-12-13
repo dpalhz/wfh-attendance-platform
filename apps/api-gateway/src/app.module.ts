@@ -11,6 +11,8 @@ import { EmployeeClient } from "./employee/employee-client";
 import { EmployeeController } from "./employee/employee.controller";
 import { HealthController } from "./health.controller";
 import { HealthService } from "./health.service";
+import { StorageClient } from "./storage/storage-client";
+import { StorageController } from "./storage/storage.controller";
 
 @Module({
   imports: [
@@ -26,11 +28,17 @@ import { HealthService } from "./health.service";
       })),
     ),
   ],
-  controllers: [HealthController, AuthController, EmployeeController],
+  controllers: [
+    HealthController,
+    AuthController,
+    EmployeeController,
+    StorageController,
+  ],
   providers: [
     HealthService,
     AuthClient,
     EmployeeClient,
+    StorageClient,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

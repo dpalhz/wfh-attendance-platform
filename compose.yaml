@@ -34,9 +34,10 @@ services:
       start_period: 30s
 
   minio:
-    image: &minio-image quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    build: &minio-build ./infra/minio
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_WEB_ORIGIN:-http://127.0.0.1:5173}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
     ports:
@@ -58,7 +59,7 @@ services:
       start_period: 10s
 
   minio-init:
-    image: *minio-image
+    build: *minio-build
     depends_on:
       minio:
         condition: service_healthy

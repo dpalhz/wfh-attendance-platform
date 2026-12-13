@@ -23,5 +23,6 @@ export interface EmployeeList {
 
 export interface Credentials {
   username: string;
+  email?: string;
   temporaryPassword: string;
 }

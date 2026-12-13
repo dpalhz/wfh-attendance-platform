@@ -10,6 +10,7 @@ import type { Employee } from "@wfh/contracts/generated/employee/v1/Employee";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { UpdateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
+import { requireEmployeeAuthKey } from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { employeeConfig } from "../config";
 import {
@@ -99,6 +100,7 @@ export class EmployeeService
       emailEncrypted: this.email.encrypt(id, email),
       emailBlindIndex: this.email.searchIndex(email),
     };
+    await this.auth.checkEmailAvailable(email, authorization.requestId);
     try {
       await this.repository.insertDraft(id, actorId, input);
     } catch (error) {
@@ -143,7 +145,7 @@ export class EmployeeService
         await this.repository.markReady(connection, id, actorId);
         return {
           employee: this.toEmployee({ ...row, status: "ACTIVE" }),
-          credentials,
+          credentials: { ...credentials, email },
         };
       });
     } catch (error) {
@@ -173,6 +175,15 @@ export class EmployeeService
     await this.requireRead(id, metadata);
     const row = await this.repository.findById(id);
     return { active: row?.status === "ACTIVE" };
+  }
+
+  async resolveEmail(input: string, metadata: Metadata) {
+    requireEmployeeAuthKey(metadata);
+    const email = this.validEmail(input);
+    const row = await this.repository.findByEmailBlindIndex(
+      this.email.searchIndex(email),
+    );
+    return { employeeId: row?.status === "ACTIVE" ? row.id : undefined };
   }
 
   async list(request: ListEmployeesRequest__Output, metadata: Metadata) {
@@ -222,7 +233,8 @@ export class EmployeeService
   }
 
   async update(request: UpdateEmployeeRequest__Output, metadata: Metadata) {
-    const actorId = this.admin(await this.auth.actor(metadata));
+    const authorization = await this.auth.actor(metadata);
+    const actorId = this.admin(authorization);
     const id = resourceId(request.employeeId);
     const { employeeNumber, fullName, email } = request;
     if (
@@ -243,6 +255,19 @@ export class EmployeeService
         }
         const emailValue =
           email === undefined ? undefined : this.validEmail(email);
+        const emailIndex =
+          emailValue === undefined
+            ? row.emailBlindIndex
+            : this.email.searchIndex(emailValue);
+        if (
+          emailValue !== undefined &&
+          !emailIndex.equals(row.emailBlindIndex)
+        ) {
+          await this.auth.checkEmailAvailable(
+            emailValue,
+            authorization.requestId,
+          );
+        }
         const next = {
           employeeNumber:
             employeeNumber === undefined
@@ -254,10 +279,7 @@ export class EmployeeService
             emailValue === undefined
               ? row.emailEncrypted
               : this.email.encrypt(id, emailValue),
-          emailBlindIndex:
-            emailValue === undefined
-              ? row.emailBlindIndex
-              : this.email.searchIndex(emailValue),
+          emailBlindIndex: emailIndex,
         };
         await this.repository.update(connection, id, actorId, next);
         return this.toEmployee({ ...row, ...next });
@@ -300,11 +322,13 @@ export class EmployeeService
       ) {
         throw missing();
       }
-      return this.auth.resetPassword(
+      const email = this.email.decrypt(row.id, row.emailEncrypted);
+      const credentials = await this.auth.resetPassword(
         id,
         authorization.token,
         authorization.requestId,
       );
+      return { ...credentials, email };
     });
   }
 

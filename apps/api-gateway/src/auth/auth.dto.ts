@@ -1,9 +1,9 @@
-import { usernamePattern } from "@wfh/contracts";
-import { IsNotEmpty, IsString, Matches } from "class-validator";
+import { IsNotEmpty, IsString, MaxLength } from "class-validator";
 
 export class LoginDto {
   @IsString()
-  @Matches(usernamePattern)
+  @IsNotEmpty()
+  @MaxLength(254)
   username!: string;
 
   @IsString()

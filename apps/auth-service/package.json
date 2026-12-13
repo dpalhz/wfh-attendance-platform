@@ -17,6 +17,7 @@
     "@node-rs/argon2": "^2.0.2",
     "@wfh/contracts": "workspace:*",
     "@wfh/runtime": "workspace:*",
+    "class-validator": "^0.14.0",
     "mysql2": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"

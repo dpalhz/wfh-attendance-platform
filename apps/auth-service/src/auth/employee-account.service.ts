@@ -1,16 +1,18 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { status, type Metadata } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
 import {
   authorizationHeader,
-  employeeAuthRpcKeyHeader,
   usernamePattern,
   uuidPattern,
 } from "@wfh/contracts";
 import type { CancelEmployeeProvisioningRequest__Output } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
 import type { EmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { ProvisionEmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
+import { requireEmployeeAuthKey } from "@wfh/runtime";
+import { isEmail } from "class-validator";
+import { loginConfig } from "../config";
 import { AuthRepository } from "../infrastructure/auth.repository";
 import { EmployeeAccountRepository } from "../infrastructure/employee-account.repository";
 import { invalidAuthRequest } from "./auth-errors";
@@ -31,22 +33,6 @@ function conflict() {
   });
 }
 
-function requireEmployeeService(metadata: Metadata) {
-  const configured = process.env.EMPLOYEE_AUTH_RPC_SECRET_KEY;
-  if (!configured) {
-    throw new Error("Missing EMPLOYEE_AUTH_RPC_SECRET_KEY");
-  }
-  const supplied = metadata.get(employeeAuthRpcKeyHeader)[0];
-  if (typeof supplied !== "string") {
-    throw forbidden();
-  }
-  const expected = Buffer.from(configured);
-  const actual = Buffer.from(supplied);
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    throw forbidden();
-  }
-}
-
 @Injectable()
 export class EmployeeAccountService {
   constructor(
@@ -59,7 +45,7 @@ export class EmployeeAccountService {
     request: ProvisionEmployeeAccountRequest__Output,
     metadata: Metadata,
   ) {
-    requireEmployeeService(metadata);
+    requireEmployeeAuthKey(metadata);
     if (
       !uuidPattern.test(request.employeeId) ||
       !uuidPattern.test(request.operationId) ||
@@ -118,7 +104,7 @@ export class EmployeeAccountService {
     request: CancelEmployeeProvisioningRequest__Output,
     metadata: Metadata,
   ) {
-    requireEmployeeService(metadata);
+    requireEmployeeAuthKey(metadata);
     if (
       !uuidPattern.test(request.employeeId) ||
       !uuidPattern.test(request.operationId)
@@ -145,7 +131,7 @@ export class EmployeeAccountService {
     request: EmployeeAccountRequest__Output,
     metadata: Metadata,
   ) {
-    requireEmployeeService(metadata);
+    requireEmployeeAuthKey(metadata);
     if (
       !uuidPattern.test(request.employeeId) ||
       (request.actorUserId && !uuidPattern.test(request.actorUserId))
@@ -165,7 +151,7 @@ export class EmployeeAccountService {
     request: EmployeeAccountRequest__Output,
     metadata: Metadata,
   ) {
-    requireEmployeeService(metadata);
+    requireEmployeeAuthKey(metadata);
     if (!uuidPattern.test(request.employeeId)) {
       throw invalidAuthRequest();
     }
@@ -201,6 +187,24 @@ export class EmployeeAccountService {
       );
       return { userId: user.id, username: user.username, temporaryPassword };
     });
+  }
+
+  async checkEmailAvailable(input: string, metadata: Metadata) {
+    requireEmployeeAuthKey(metadata);
+    const email = input.trim().toLowerCase();
+    if (email.length > 254 || !isEmail(email)) {
+      throw invalidAuthRequest();
+    }
+    if (
+      email === loginConfig.bootstrapAdminEmail ||
+      (usernamePattern.test(email) &&
+        (await this.authRepository.findUserByUsername(email)))
+    ) {
+      throw new RpcException({
+        code: status.ALREADY_EXISTS,
+        message: "Email is already used for sign-in.",
+      });
+    }
   }
 
   private async requireAdmin(metadata: Metadata): Promise<string> {

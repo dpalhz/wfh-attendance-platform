@@ -320,9 +320,16 @@ export function CredentialsDialog({
       <div className="form-stack credential-fields">
         <CopyField
           id="credential-username"
-          label="Nama pengguna"
+          label="Username"
           value={credentials.username}
         />
+        {credentials.email && (
+          <CopyField
+            id="credential-email"
+            label="Email"
+            value={credentials.email}
+          />
+        )}
         <CopyField
           id="credential-password"
           label="Password sementara"

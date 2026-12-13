@@ -42,6 +42,15 @@ export class AuthRepository {
     return rows[0] ?? null;
   }
 
+  async findEmployeeUser(employeeId: string): Promise<UserRow | null> {
+    const [rows] = await this.database.pool.execute<UserRow[]>(
+      `SELECT ${userFields} FROM users u
+       WHERE u.employee_id = ? AND u.role = 'EMPLOYEE' AND u.deleted_at IS NULL`,
+      [employeeId],
+    );
+    return rows[0] ?? null;
+  }
+
   async findActiveRefreshToken(
     tokenHash: Buffer,
   ): Promise<RefreshTokenRow | null> {

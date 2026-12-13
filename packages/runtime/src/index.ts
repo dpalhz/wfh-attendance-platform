@@ -1,5 +1,9 @@
 export { loadConfig } from "./config";
 export {
+  requireEmployeeAuthKey,
+  setEmployeeAuthKey,
+} from "./employee-auth-key";
+export {
   healthResponse,
   readGrpcServiceConfig,
   startGrpcService,

@@ -1,8 +1,22 @@
 import { loadConfig, readGrpcServiceConfig } from "@wfh/runtime";
+import { isEmail } from "class-validator";
 
 const config = loadConfig(__dirname);
 
 export const serviceConfig = readGrpcServiceConfig(config, "auth");
+
+export const loginConfig = {
+  bootstrapAdminEmail: config
+    .required("login", "bootstrap_admin_email")
+    .trim()
+    .toLowerCase(),
+  employeeTarget: config.required("grpc_clients", "employee"),
+  rpcTimeoutMs: config.positiveInteger("grpc_clients", "timeout_ms"),
+};
+
+if (!isEmail(loginConfig.bootstrapAdminEmail)) {
+  throw new Error("Set a valid [login] bootstrap_admin_email in config.ini");
+}
 
 export const jwtConfig = {
   issuer: config.required("jwt", "issuer"),

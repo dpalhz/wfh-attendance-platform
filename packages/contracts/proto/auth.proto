@@ -15,6 +15,7 @@ service AuthService {
   rpc CancelEmployeeProvisioning(CancelEmployeeProvisioningRequest) returns (common.v1.Empty);
   rpc DeactivateEmployeeAccount(EmployeeAccountRequest) returns (common.v1.Empty);
   rpc ResetEmployeePassword(EmployeeAccountRequest) returns (EmployeeCredentials);
+  rpc CheckEmployeeEmailAvailable(CheckEmployeeEmailRequest) returns (common.v1.Empty);
 }
 
 enum Role {
@@ -77,8 +78,13 @@ message CancelEmployeeProvisioningRequest {
   string operation_id = 2;
 }
 
+message CheckEmployeeEmailRequest {
+  string email = 1;
+}
+
 message EmployeeCredentials {
   string user_id = 1;
   string username = 2;
   string temporary_password = 3;
+  optional string email = 4;
 }

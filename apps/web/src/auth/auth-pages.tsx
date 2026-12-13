@@ -8,7 +8,11 @@ import { Brand, ErrorNotice, Field, PasswordField } from "../ui/components";
 import { useAuth } from "./session";
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1, "Isi nama pengguna."),
+  username: z
+    .string()
+    .trim()
+    .min(1, "Isi username atau email.")
+    .max(254, "Gunakan maksimal 254 karakter."),
   password: z.string().min(1, "Isi password."),
 });
 
@@ -47,7 +51,7 @@ export function LoginPage() {
     } catch (failure) {
       setError(
         failure instanceof ApiError && failure.status === 401
-          ? "Nama pengguna atau password salah."
+          ? "Username, email, atau password salah."
           : errorMessage(
               failure,
               "Gagal masuk. Periksa data akun lalu coba lagi.",
@@ -73,7 +77,7 @@ export function LoginPage() {
         <div className="login-form-wrap">
           <div className="section-heading">
             <h1>Masuk ke akun</h1>
-            <p>Gunakan nama pengguna dan password dari admin.</p>
+            <p>Gunakan username atau email dan password akun kamu.</p>
           </div>
           {passwordChanged && (
             <p className="notice notice-success" role="status">
@@ -84,13 +88,15 @@ export function LoginPage() {
           <form className="form-stack" noValidate onSubmit={submit}>
             <Field
               id="username"
-              label="Nama pengguna"
+              label="Username / Email"
               error={errors.username?.message}
             >
               <input
                 id="username"
                 autoComplete="username"
-                placeholder="Masukkan nama pengguna"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Masukkan username atau email"
                 aria-invalid={errors.username ? true : undefined}
                 aria-describedby={
                   errors.username ? "username-error" : undefined

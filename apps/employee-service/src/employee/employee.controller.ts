@@ -4,6 +4,7 @@ import { GrpcMethod } from "@nestjs/microservices";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { EmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
+import type { ResolveEmployeeEmailRequest__Output } from "@wfh/contracts/generated/employee/v1/ResolveEmployeeEmailRequest";
 import type { UpdateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
 import { serviceConfig } from "../config";
 import { EmployeeService } from "./employee.service";
@@ -46,5 +47,13 @@ export class EmployeeController {
   @GrpcMethod(serviceConfig.rpcServiceName, "CheckEligibility")
   eligibility(request: EmployeeRequest__Output, metadata: Metadata) {
     return this.employees.eligibility(request.employeeId, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "ResolveEmployeeEmail")
+  resolveEmail(
+    request: ResolveEmployeeEmailRequest__Output,
+    metadata: Metadata,
+  ) {
+    return this.employees.resolveEmail(request.email, metadata);
   }
 }

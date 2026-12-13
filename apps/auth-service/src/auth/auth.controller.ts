@@ -1,8 +1,10 @@
 import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
+import { requestIdHeader } from "@wfh/contracts";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { CancelEmployeeProvisioningRequest__Output } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
+import type { CheckEmployeeEmailRequest__Output } from "@wfh/contracts/generated/auth/v1/CheckEmployeeEmailRequest";
 import type { EmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { LoginRequest__Output } from "@wfh/contracts/generated/auth/v1/LoginRequest";
 import type { LogoutRequest__Output } from "@wfh/contracts/generated/auth/v1/LogoutRequest";
@@ -21,8 +23,8 @@ export class AuthController {
   ) {}
 
   @GrpcMethod(serviceConfig.rpcServiceName, "Login")
-  login(request: LoginRequest__Output) {
-    return this.auth.login(request);
+  login(request: LoginRequest__Output, metadata: Metadata) {
+    return this.auth.login(request, metadata.get(requestIdHeader)[0]);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "Refresh")
@@ -79,5 +81,14 @@ export class AuthController {
     metadata: Metadata,
   ) {
     return this.employeeAccounts.resetPassword(request, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "CheckEmployeeEmailAvailable")
+  async checkEmployeeEmailAvailable(
+    request: CheckEmployeeEmailRequest__Output,
+    metadata: Metadata,
+  ) {
+    await this.employeeAccounts.checkEmailAvailable(request.email, metadata);
+    return {};
   }
 }

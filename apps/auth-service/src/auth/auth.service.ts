@@ -2,11 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { verify } from "@node-rs/argon2";
 import { refreshTokenPattern, usernamePattern } from "@wfh/contracts";
+import { isEmail } from "class-validator";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { Identity } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { LoginRequest__Output } from "@wfh/contracts/generated/auth/v1/LoginRequest";
 import type { Session } from "@wfh/contracts/generated/auth/v1/Session";
-import { jwtConfig, passwordConfig } from "../config";
+import { jwtConfig, loginConfig, passwordConfig } from "../config";
 import {
   AuthRepository,
   type UserRow,
@@ -20,6 +21,7 @@ import {
 } from "./auth-tokens";
 
 import { hashPassword } from "./password";
+import { EmployeeEmailLookup } from "./employee-email-lookup";
 
 function validPassword(password: string, minimum = 1): boolean {
   if (
@@ -59,19 +61,24 @@ export class AuthService {
   constructor(
     private readonly repository: AuthRepository,
     private readonly tokens: AuthTokens,
+    private readonly employeeEmail: EmployeeEmailLookup,
   ) {}
 
-  async login(request: LoginRequest__Output): Promise<Session> {
+  async login(
+    request: LoginRequest__Output,
+    requestId: unknown,
+  ): Promise<Session> {
+    const identifier = request.username.trim();
+    const email = identifier.toLowerCase();
     if (
-      !usernamePattern.test(request.username) ||
+      (!usernamePattern.test(identifier) &&
+        (identifier.length > 254 || !isEmail(email))) ||
       !validPassword(request.password)
     ) {
       throw invalidAuthRequest();
     }
 
-    const candidate = await this.repository.findUserByUsername(
-      request.username,
-    );
+    const candidate = await this.findLoginUser(identifier, email, requestId);
     const passwordHash =
       candidate?.passwordHash ?? (await this.unknownUserHash());
     const matches = await passwordMatches(request.password, passwordHash);
@@ -104,6 +111,28 @@ export class AuthService {
       );
       return session;
     });
+  }
+
+  private async findLoginUser(
+    identifier: string,
+    email: string,
+    requestId: unknown,
+  ) {
+    if (usernamePattern.test(identifier)) {
+      const user = await this.repository.findUserByUsername(identifier);
+      if (user) return user;
+    }
+    if (email === loginConfig.bootstrapAdminEmail) {
+      const admin = await this.repository.findUserByUsername("admin");
+      return admin?.role === "ADMIN" ? admin : null;
+    }
+    if (!isEmail(email)) return null;
+
+    const employeeId = await this.employeeEmail.findEmployeeId(
+      email,
+      requestId,
+    );
+    return employeeId ? this.repository.findEmployeeUser(employeeId) : null;
   }
 
   async refresh(refreshToken: string): Promise<Session> {

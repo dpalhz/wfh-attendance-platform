@@ -169,6 +169,9 @@ importers:
       '@wfh/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      class-validator:
+        specifier: ^0.14.0
+        version: 0.14.4
       mysql2:
         specifier: 'catalog:'
         version: 3.26.6(@types/node@22.20.8)

@@ -3,16 +3,17 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
 import {
   authorizationHeader,
-  employeeAuthRpcKeyHeader,
   grpcServices,
   requestIdHeader,
 } from "@wfh/contracts";
 import type { CancelEmployeeProvisioningRequest } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
+import type { CheckEmployeeEmailRequest } from "@wfh/contracts/generated/auth/v1/CheckEmployeeEmailRequest";
 import type { EmployeeAccountRequest } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/v1/EmployeeCredentials";
 import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { ProvisionEmployeeAccountRequest } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
+import { setEmployeeAuthKey } from "@wfh/runtime";
 import { firstValueFrom, type Observable } from "rxjs";
 import { employeeConfig } from "../config";
 import { employeeError } from "./employee-errors";
@@ -43,6 +44,11 @@ interface AuthRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<EmployeeCredentials__Output>;
+  checkEmployeeEmailAvailable(
+    request: CheckEmployeeEmailRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<unknown>;
 }
 
 @Injectable()
@@ -71,7 +77,7 @@ export class AuthPeer {
 
   provision(employeeId: string, token: string, requestId?: string) {
     return this.invoke(requestId, (rpc, metadata, options) => {
-      this.addServiceKey(metadata);
+      setEmployeeAuthKey(metadata);
       metadata.set(authorizationHeader, `Bearer ${token}`);
       return rpc.provisionEmployeeAccount(
         {
@@ -87,7 +93,7 @@ export class AuthPeer {
 
   cancel(employeeId: string, requestId?: string) {
     return this.invoke(requestId, (rpc, metadata, options) => {
-      this.addServiceKey(metadata);
+      setEmployeeAuthKey(metadata);
       return rpc.cancelEmployeeProvisioning(
         { employeeId, operationId: employeeId },
         metadata,
@@ -102,7 +108,7 @@ export class AuthPeer {
     requestId?: string,
   ) {
     return this.invoke(requestId, (rpc, metadata, options) => {
-      this.addServiceKey(metadata);
+      setEmployeeAuthKey(metadata);
       return rpc.deactivateEmployeeAccount(
         { employeeId, actorUserId: actorUserId ?? undefined },
         metadata,
@@ -113,18 +119,17 @@ export class AuthPeer {
 
   resetPassword(employeeId: string, token: string, requestId?: string) {
     return this.invoke(requestId, (rpc, metadata, options) => {
-      this.addServiceKey(metadata);
+      setEmployeeAuthKey(metadata);
       metadata.set(authorizationHeader, `Bearer ${token}`);
       return rpc.resetEmployeePassword({ employeeId }, metadata, options);
     });
   }
 
-  private addServiceKey(metadata: Metadata) {
-    const key = process.env.EMPLOYEE_AUTH_RPC_SECRET_KEY;
-    if (!key) {
-      throw new Error("Missing EMPLOYEE_AUTH_RPC_SECRET_KEY");
-    }
-    metadata.set(employeeAuthRpcKeyHeader, key);
+  checkEmailAvailable(email: string, requestId?: string) {
+    return this.invoke(requestId, (rpc, metadata, options) => {
+      setEmployeeAuthKey(metadata);
+      return rpc.checkEmployeeEmailAvailable({ email }, metadata, options);
+    });
   }
 
   private async invoke<T>(

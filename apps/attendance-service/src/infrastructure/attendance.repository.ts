@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { MysqlDatabase } from "@wfh/runtime";
-import type { RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+
+export type CheckpointKind = "CHECK_IN" | "CHECK_OUT";
 
 export interface AttendanceRow extends RowDataPacket {
   id: string;
@@ -12,23 +14,216 @@ export interface AttendanceRow extends RowDataPacket {
   checkOutFileId: string | null;
 }
 
+export interface RecordedCheckpoint extends AttendanceRow {
+  checkpointKind: CheckpointKind;
+  fileId: string | null;
+}
+
+export interface NormalCheckpoint {
+  id: string;
+  employeeId: string;
+  kind: CheckpointKind;
+  fileId: string;
+  capturedAt: Date;
+  requestId: string;
+  actorId: string;
+}
+
+interface EffectiveCheckpoint extends RowDataPacket {
+  kind: CheckpointKind;
+  capturedAt: string;
+  fileId: string | null;
+}
+
+interface AttendanceListFilters {
+  employeeId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  offset: number;
+  pageSize: number;
+}
+
+const fields = `a.id, a.employee_id AS employeeId, a.attendance_date AS attendanceDate,
+                a.check_in_at AS checkInAt, a.check_out_at AS checkOutAt,
+                a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId`;
+
 @Injectable()
 export class AttendanceRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
+  async findRecordedCheckpoint(
+    requestId: string,
+  ): Promise<RecordedCheckpoint | null> {
+    const [rows] = await this.database.pool.execute<RecordedCheckpoint[]>(
+      `SELECT ${fields}, c.type AS checkpointKind, c.file_id AS fileId
+       FROM attendance_checkpoints c
+       JOIN attendances a ON a.id = c.attendance_id
+       WHERE c.request_id = ? AND c.source = 'NORMAL'
+         AND c.deleted_at IS NULL AND a.deleted_at IS NULL`,
+      [requestId],
+    );
+    return rows[0] ?? null;
+  }
+
   async findByEmployeeDate(
     employeeId: string,
     date: string,
+    connection?: PoolConnection,
   ): Promise<AttendanceRow | null> {
-    const [rows] = await this.database.pool.execute<AttendanceRow[]>(
-      `SELECT id, employee_id AS employeeId, attendance_date AS attendanceDate,
-              check_in_at AS checkInAt, check_out_at AS checkOutAt,
-              check_in_file_id AS checkInFileId, check_out_file_id AS checkOutFileId
-       FROM attendances
-       WHERE employee_id = ? AND attendance_date = ? AND deleted_at IS NULL`,
+    const [rows] = await (connection ?? this.database.pool).execute<
+      AttendanceRow[]
+    >(
+      `SELECT ${fields} FROM attendances a
+       WHERE a.employee_id = ? AND a.attendance_date = ? AND a.deleted_at IS NULL
+       ${connection ? "FOR UPDATE" : ""}`,
       [employeeId, date],
     );
 
     return rows[0] ?? null;
+  }
+
+  async ensureDay(
+    connection: PoolConnection,
+    id: string,
+    date: string,
+    checkpoint: NormalCheckpoint,
+  ) {
+    await connection.execute(
+      `INSERT INTO attendances (id, employee_id, attendance_date, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE id = id`,
+      [id, checkpoint.employeeId, date, checkpoint.actorId, checkpoint.actorId],
+    );
+  }
+
+  async appendCheckpoint(
+    connection: PoolConnection,
+    attendanceId: string,
+    checkpoint: NormalCheckpoint,
+  ) {
+    await connection.execute(
+      `INSERT INTO attendance_checkpoints
+        (id, attendance_id, employee_id, type, captured_at, file_id, source, request_id, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, 'NORMAL', ?, ?, ?)`,
+      [
+        checkpoint.id,
+        attendanceId,
+        checkpoint.employeeId,
+        checkpoint.kind,
+        checkpoint.capturedAt,
+        checkpoint.fileId,
+        checkpoint.requestId,
+        checkpoint.actorId,
+        checkpoint.actorId,
+      ],
+    );
+  }
+
+  async recalculate(
+    connection: PoolConnection,
+    attendance: AttendanceRow,
+    actorId: string,
+  ) {
+    const [checkpoints] = await connection.execute<EffectiveCheckpoint[]>(
+      `(SELECT type AS kind, captured_at AS capturedAt, file_id AS fileId
+        FROM attendance_checkpoints
+        WHERE attendance_id = ? AND type = 'CHECK_IN' AND deleted_at IS NULL
+        ORDER BY captured_at ASC, created_at ASC, id ASC LIMIT 1)
+       UNION ALL
+       (SELECT type AS kind, captured_at AS capturedAt, file_id AS fileId
+        FROM attendance_checkpoints
+        WHERE attendance_id = ? AND type = 'CHECK_OUT' AND deleted_at IS NULL
+        ORDER BY captured_at DESC, created_at DESC, id DESC LIMIT 1)`,
+      [attendance.id, attendance.id],
+    );
+    const checkIn = checkpoints.find(
+      (checkpoint) => checkpoint.kind === "CHECK_IN",
+    );
+    const checkOut = checkpoints.find(
+      (checkpoint) => checkpoint.kind === "CHECK_OUT",
+    );
+    const updated: AttendanceRow = {
+      ...attendance,
+      checkInAt: checkIn?.capturedAt ?? null,
+      checkInFileId: checkIn?.fileId ?? null,
+      checkOutAt: checkOut?.capturedAt ?? null,
+      checkOutFileId: checkOut?.fileId ?? null,
+    };
+    await connection.execute(
+      `UPDATE attendances
+       SET check_in_at = ?, check_in_file_id = ?, check_out_at = ?, check_out_file_id = ?, updated_by = ?
+       WHERE id = ?`,
+      [
+        updated.checkInAt,
+        updated.checkInFileId,
+        updated.checkOutAt,
+        updated.checkOutFileId,
+        actorId,
+        attendance.id,
+      ],
+    );
+    return updated;
+  }
+
+  async appendAudit(
+    connection: PoolConnection,
+    input: {
+      id: string;
+      attendanceId: string;
+      actorId: string;
+      before: object;
+      after: object;
+    },
+  ) {
+    await connection.execute(
+      `INSERT INTO attendance_audit_logs
+        (id, attendance_id, actor_id, action, before_data, after_data, created_by, updated_by)
+       VALUES (?, ?, ?, 'CHECKPOINT_RECORDED', ?, ?, ?, ?)`,
+      [
+        input.id,
+        input.attendanceId,
+        input.actorId,
+        JSON.stringify(input.before),
+        JSON.stringify(input.after),
+        input.actorId,
+        input.actorId,
+      ],
+    );
+  }
+
+  list(filters: AttendanceListFilters) {
+    const predicates = ["a.deleted_at IS NULL"];
+    const parameters: string[] = [];
+    if (filters.employeeId) {
+      predicates.push("a.employee_id = ?");
+      parameters.push(filters.employeeId);
+    }
+    if (filters.dateFrom) {
+      predicates.push("a.attendance_date >= ?");
+      parameters.push(filters.dateFrom);
+    }
+    if (filters.dateTo) {
+      predicates.push("a.attendance_date <= ?");
+      parameters.push(filters.dateTo);
+    }
+    const where = predicates.join(" AND ");
+    return this.database.transaction(async (connection) => {
+      const [counts] = await connection.execute<
+        ({ totalItems: number } & RowDataPacket)[]
+      >(
+        `SELECT COUNT(*) AS totalItems FROM attendances a WHERE ${where}`,
+        parameters,
+      );
+      const [rows] = await connection.execute<AttendanceRow[]>(
+        `SELECT ${fields} FROM attendances a WHERE ${where}
+         ORDER BY a.attendance_date DESC, a.employee_id ASC LIMIT ? OFFSET ?`,
+        [...parameters, filters.pageSize, filters.offset],
+      );
+      return { rows, totalItems: counts[0].totalItems };
+    });
+  }
+
+  transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+    return this.database.transaction(work);
   }
 }

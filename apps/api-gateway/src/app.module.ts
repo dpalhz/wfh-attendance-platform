@@ -4,6 +4,8 @@ import { ClientsModule, Transport } from "@nestjs/microservices";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { grpcOptions, serviceNames } from "@wfh/contracts";
 import { gatewayConfig } from "./config";
+import { AttendanceClient } from "./attendance/attendance-client";
+import { AttendanceController } from "./attendance/attendance.controller";
 import { AuthClient } from "./auth/auth-client";
 import { AuthController } from "./auth/auth.controller";
 import { AuthGuard } from "./auth/auth.guard";
@@ -33,12 +35,14 @@ import { StorageController } from "./storage/storage.controller";
     AuthController,
     EmployeeController,
     StorageController,
+    AttendanceController,
   ],
   providers: [
     HealthService,
     AuthClient,
     EmployeeClient,
     StorageClient,
+    AttendanceClient,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

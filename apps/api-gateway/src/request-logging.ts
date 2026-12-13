@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { requestIdHeader } from "@wfh/contracts";
+import { requestIdHeader, requestIdPattern } from "@wfh/contracts";
 import pinoHttp from "pino-http";
-
-const requestIdPattern = /^[A-Za-z0-9._-]{1,128}$/;
 
 export function getRequestId(request: IncomingMessage): string {
   return typeof request.id === "string" ? request.id : randomUUID();

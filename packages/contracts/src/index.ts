@@ -4,6 +4,7 @@ export {
   authorizationHeader,
   employeeAuthRpcKeyHeader,
   refreshTokenPattern,
+  requestIdPattern,
   usernamePattern,
   uuidPattern,
 } from "./auth";

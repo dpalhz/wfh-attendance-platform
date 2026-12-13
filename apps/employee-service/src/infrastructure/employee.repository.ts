@@ -150,9 +150,36 @@ export class EmployeeRepository {
 
   async markReady(connection: PoolConnection, id: string, actorId: string) {
     await connection.execute(
-      "UPDATE employees SET lifecycle_state = 'READY', status = 'ACTIVE', updated_by = ? WHERE id = ?",
+      `UPDATE employees SET lifecycle_state = 'READY', status = 'ACTIVE',
+              activated_at = UTC_TIMESTAMP(6), updated_by = ? WHERE id = ?`,
       [actorId, id],
     );
+  }
+
+  async eligibilityWindows(dateFrom: string, dateTo: string, timezone: string) {
+    // Historical employees predate activated_at. Their creation timestamp is the earliest known start.
+    const [rows] = await this.database.pool.execute<
+      (RowDataPacket & {
+        employeeId: string;
+        firstDay: string;
+        lastDay: string;
+      })[]
+    >(
+      `WITH employee_days AS (
+          SELECT id AS employeeId,
+                 DATE(CONVERT_TZ(COALESCE(activated_at, created_at), '+00:00', ?)) AS started,
+                 DATE(CONVERT_TZ(deleted_at, '+00:00', ?)) AS ended
+          FROM employees
+          WHERE lifecycle_state IN ('READY', 'DELETING')
+            AND (status = 'ACTIVE' OR deleted_at IS NOT NULL)
+        )
+        SELECT employeeId, GREATEST(started, ?) AS firstDay,
+               LEAST(COALESCE(ended, ?), ?) AS lastDay
+        FROM employee_days
+        WHERE started <= ? AND (ended IS NULL OR (ended >= ? AND ended >= started))`,
+      [timezone, timezone, dateFrom, dateTo, dateTo, dateTo, dateFrom],
+    );
+    return rows;
   }
 
   async update(

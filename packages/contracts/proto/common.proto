@@ -11,6 +11,13 @@ message HealthResponse {
 
 message Empty {}
 
+// Inclusive local calendar dates, clipped to the requested period.
+message EmployeeEligibilityWindow {
+  string employee_id = 1;
+  string first_day = 2;
+  string last_day = 3;
+}
+
 message Pagination {
   optional uint32 page = 1;
   optional uint32 page_size = 2;

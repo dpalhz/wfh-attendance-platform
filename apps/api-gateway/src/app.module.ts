@@ -11,6 +11,7 @@ import { ScheduleController } from "./attendance/schedule.controller";
 import { AuthClient } from "./auth/auth-client";
 import { AuthController } from "./auth/auth.controller";
 import { AuthGuard } from "./auth/auth.guard";
+import { DashboardController } from "./dashboard/dashboard.controller";
 import { EmployeeClient } from "./employee/employee-client";
 import { EmployeeController } from "./employee/employee.controller";
 import { HealthController } from "./health.controller";
@@ -40,6 +41,7 @@ import { StorageController } from "./storage/storage.controller";
     AttendanceController,
     CorrectionController,
     ScheduleController,
+    DashboardController,
   ],
   providers: [
     HealthService,

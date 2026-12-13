@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { AttendanceStatus, Punctuality } from "@wfh/contracts";
+import type { DailyAttendanceCounts__Output } from "@wfh/contracts/generated/attendance/v1/DailyAttendanceCounts";
+import type { EmployeeEligibilityWindow__Output } from "@wfh/contracts/generated/common/v1/EmployeeEligibilityWindow";
 import { MysqlDatabase } from "@wfh/runtime";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { attendanceConfig } from "../config";
@@ -290,6 +292,40 @@ export class AttendanceRepository {
       );
       return { rows, totalItems: counts[0].totalItems };
     });
+  }
+
+  async dailyCounts(
+    dateFrom: string,
+    dateTo: string,
+    windows: EmployeeEligibilityWindow__Output[],
+  ) {
+    const [rows] = await this.database.pool.execute<
+      (RowDataPacket & DailyAttendanceCounts__Output)[]
+    >(
+      `WITH daily_rows AS (
+          SELECT a.attendance_date AS date,
+                 a.check_in_at AS checkIn, a.check_out_at AS checkOut, ${late} AS late,
+                 e.employee_id IS NOT NULL AS eligible
+          FROM attendances a
+          LEFT JOIN JSON_TABLE(?, '$[*]' COLUMNS (
+            employee_id CHAR(36) CHARACTER SET utf8mb4 PATH '$.employeeId',
+            first_day DATE PATH '$.firstDay',
+            last_day DATE PATH '$.lastDay'
+          )) AS e ON a.employee_id = e.employee_id COLLATE utf8mb4_0900_ai_ci
+            AND a.attendance_date BETWEEN e.first_day AND e.last_day
+          WHERE a.deleted_at IS NULL AND a.attendance_date BETWEEN ? AND ?
+        )
+        SELECT date, COUNT(checkIn) AS checkedIn, COUNT(checkOut) AS checkedOut,
+               COUNT(CASE WHEN late = 0 THEN 1 END) AS onTime,
+               COUNT(CASE WHEN late = 1 THEN 1 END) AS late,
+               COUNT(CASE WHEN eligible AND checkIn IS NOT NULL THEN 1 END) AS eligibleCheckedIn,
+               COUNT(CASE WHEN eligible AND checkOut IS NOT NULL THEN 1 END) AS eligibleCheckedOut,
+               COUNT(CASE WHEN eligible AND late = 0 THEN 1 END) AS eligibleOnTime,
+               COUNT(CASE WHEN eligible AND late = 1 THEN 1 END) AS eligibleLate
+        FROM daily_rows GROUP BY date ORDER BY date`,
+      [attendanceConfig.timezone, JSON.stringify(windows), dateFrom, dateTo],
+    );
+    return rows;
   }
 
   transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {

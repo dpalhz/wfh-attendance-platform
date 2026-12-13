@@ -3,6 +3,7 @@ import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { EmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
+import type { GetEligibilityWindowsRequest__Output } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { SearchEmployeeIdsRequest__Output } from "@wfh/contracts/generated/employee/v1/SearchEmployeeIdsRequest";
 import type { ResolveEmployeeEmailRequest__Output } from "@wfh/contracts/generated/employee/v1/ResolveEmployeeEmailRequest";
@@ -39,6 +40,14 @@ export class EmployeeController {
       bufferCount(employeeConfig.maxPageSize),
       map((rows) => ({ employeeIds: rows.map(({ id }) => id) })),
     );
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "GetEligibilityWindows")
+  getEligibilityWindows(
+    request: GetEligibilityWindowsRequest__Output,
+    metadata: Metadata,
+  ) {
+    return this.employees.eligibilityWindows(request, metadata);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "UpdateEmployee")

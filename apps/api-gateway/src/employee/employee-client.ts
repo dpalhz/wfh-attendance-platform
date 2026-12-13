@@ -11,6 +11,8 @@ import type { CreateEmployeeRequest } from "@wfh/contracts/generated/employee/v1
 import type { CreateEmployeeResponse__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeResponse";
 import type { Employee__Output } from "@wfh/contracts/generated/employee/v1/Employee";
 import type { EmployeeRequest } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
+import type { GetEligibilityWindowsRequest } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsRequest";
+import type { GetEligibilityWindowsResponse__Output } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsResponse";
 import type { ListEmployeesRequest } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { ListEmployeesResponse__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesResponse";
 import type { UpdateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
@@ -35,6 +37,11 @@ interface EmployeeRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<ListEmployeesResponse__Output>;
+  getEligibilityWindows(
+    request: GetEligibilityWindowsRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<GetEligibilityWindowsResponse__Output>;
   updateEmployee(
     request: UpdateEmployeeRequest,
     metadata: Metadata,
@@ -71,6 +78,15 @@ export class EmployeeClient {
   list(input: ListEmployeesRequest, request: AuthenticatedRequest) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.listEmployees(input, metadata, options),
+    );
+  }
+
+  eligibilityWindows(
+    input: GetEligibilityWindowsRequest,
+    request: AuthenticatedRequest,
+  ) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.getEligibilityWindows(input, metadata, options),
     );
   }
 

@@ -7,10 +7,16 @@ import {
 } from "@nestjs/common";
 import { maxListSearchLength, uuidPattern } from "@wfh/contracts";
 import type { Employee } from "@wfh/contracts/generated/employee/v1/Employee";
+import type { GetEligibilityWindowsRequest__Output } from "@wfh/contracts/generated/employee/v1/GetEligibilityWindowsRequest";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { UpdateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
-import { listPage, requireEmployeeAuthKey } from "@wfh/runtime";
+import {
+  calendarInZone,
+  isMonthDateRange,
+  listPage,
+  requireEmployeeAuthKey,
+} from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { employeeConfig } from "../config";
 import {
@@ -239,6 +245,35 @@ export class EmployeeService
     return this.repository.searchEmployeeIds(
       nonempty(search, maxListSearchLength),
     );
+  }
+
+  async eligibilityWindows(
+    request: GetEligibilityWindowsRequest__Output,
+    metadata: Metadata,
+  ) {
+    this.admin(await this.auth.actor(metadata));
+    const { dateFrom, dateTo, timezone } = request;
+    let today: string;
+    try {
+      today = calendarInZone(timezone)(new Date());
+    } catch {
+      throw employeeError(
+        status.INVALID_ARGUMENT,
+        "Invalid eligibility timezone.",
+      );
+    }
+    if (!isMonthDateRange(dateFrom, dateTo) || dateTo > today) {
+      throw employeeError(
+        status.INVALID_ARGUMENT,
+        "Invalid eligibility date range.",
+      );
+    }
+    const windows = await this.repository.eligibilityWindows(
+      dateFrom,
+      dateTo,
+      timezone,
+    );
+    return { windows };
   }
 
   async update(request: UpdateEmployeeRequest__Output, metadata: Metadata) {

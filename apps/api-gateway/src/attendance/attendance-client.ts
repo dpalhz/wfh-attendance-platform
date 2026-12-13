@@ -8,6 +8,8 @@ import {
 } from "@wfh/contracts";
 import type { Attendance__Output } from "@wfh/contracts/generated/attendance/v1/Attendance";
 import type { Correction__Output } from "@wfh/contracts/generated/attendance/v1/Correction";
+import type { GetDailyAttendanceCountsRequest } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
+import type { GetDailyAttendanceCountsResponse__Output } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsResponse";
 import type { GetScheduleRequest } from "@wfh/contracts/generated/attendance/v1/GetScheduleRequest";
 import type { ListAttendanceRequest } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { ListAttendanceResponse__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceResponse";
@@ -44,6 +46,11 @@ interface AttendanceRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<ListAttendanceResponse__Output>;
+  getDailyAttendanceCounts(
+    input: GetDailyAttendanceCountsRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<GetDailyAttendanceCountsResponse__Output>;
   submitCorrection(
     input: SubmitCorrectionRequest,
     metadata: Metadata,
@@ -74,6 +81,15 @@ export class AttendanceClient {
   list(input: ListAttendanceRequest, request: AuthenticatedRequest) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.listAttendance(input, metadata, options),
+    );
+  }
+
+  dailyCounts(
+    input: GetDailyAttendanceCountsRequest,
+    request: AuthenticatedRequest,
+  ) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.getDailyAttendanceCounts(input, metadata, options),
     );
   }
 

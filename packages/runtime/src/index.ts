@@ -1,4 +1,5 @@
 export { loadConfig } from "./config";
+export { calendarInZone, isCalendarDate, isMonthDateRange } from "./calendar";
 export {
   requireEmployeeAuthKey,
   setEmployeeAuthKey,

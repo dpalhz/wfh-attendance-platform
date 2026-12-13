@@ -8,9 +8,10 @@ import {
   uuidPattern,
 } from "@wfh/contracts";
 import type { Attendance } from "@wfh/contracts/generated/attendance/v1/Attendance";
+import type { GetDailyAttendanceCountsRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
-import { listPage } from "@wfh/runtime";
+import { isMonthDateRange, listPage } from "@wfh/runtime";
 import { attendanceConfig } from "../config";
 import {
   AttendanceRepository,
@@ -214,6 +215,46 @@ export class AttendanceService {
         totalItems,
         totalPages: Math.ceil(totalItems / pagination.pageSize),
       },
+    };
+  }
+
+  async dailyCounts(
+    request: GetDailyAttendanceCountsRequest__Output,
+    metadata: Metadata,
+  ) {
+    const { actor } = await this.peers.authenticate(metadata);
+    if (actor.role !== "ROLE_ADMIN") {
+      throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
+    }
+    const { dateFrom, dateTo, windows } = request;
+    if (
+      !isMonthDateRange(dateFrom, dateTo) ||
+      dateTo > attendanceDay(new Date())
+    ) {
+      throw attendanceError(
+        status.INVALID_ARGUMENT,
+        "Invalid attendance summary date range.",
+      );
+    }
+    const ids = new Set<string>();
+    for (const { employeeId, firstDay, lastDay } of windows) {
+      const id = employeeId.toLowerCase();
+      if (
+        !uuidPattern.test(id) ||
+        ids.has(id) ||
+        !isMonthDateRange(firstDay, lastDay) ||
+        firstDay < dateFrom ||
+        lastDay > dateTo
+      ) {
+        throw attendanceError(
+          status.INVALID_ARGUMENT,
+          "Invalid employee eligibility window.",
+        );
+      }
+      ids.add(id);
+    }
+    return {
+      days: await this.repository.dailyCounts(dateFrom, dateTo, windows),
     };
   }
 

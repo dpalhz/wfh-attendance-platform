@@ -5,6 +5,7 @@ export {
   correctionStatuses,
   correctionTextMaxBytes,
   utcTimestampPattern,
+  workScheduleTimePattern,
   type AttendanceStatus,
   type CorrectionStatus,
 } from "./attendance";

@@ -7,6 +7,7 @@ import { gatewayConfig } from "./config";
 import { AttendanceClient } from "./attendance/attendance-client";
 import { AttendanceController } from "./attendance/attendance.controller";
 import { CorrectionController } from "./attendance/correction.controller";
+import { ScheduleController } from "./attendance/schedule.controller";
 import { AuthClient } from "./auth/auth-client";
 import { AuthController } from "./auth/auth.controller";
 import { AuthGuard } from "./auth/auth.guard";
@@ -38,6 +39,7 @@ import { StorageController } from "./storage/storage.controller";
     StorageController,
     AttendanceController,
     CorrectionController,
+    ScheduleController,
   ],
   providers: [
     HealthService,

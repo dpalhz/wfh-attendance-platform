@@ -30,6 +30,12 @@ export function todayInAttendanceZone() {
   return zonedDate();
 }
 
+export function tomorrowInAttendanceZone() {
+  const date = new Date(`${todayInAttendanceZone()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 export function formatAttendanceDate(date: string) {
   return dateLabel.format(new Date(`${date}T00:00:00Z`));
 }

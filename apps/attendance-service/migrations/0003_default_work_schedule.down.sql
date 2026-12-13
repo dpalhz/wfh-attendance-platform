@@ -1,0 +1,2 @@
+DELETE FROM work_schedules
+WHERE id = '00000000-0000-4000-8000-000000000001' AND effective_from = '1000-01-01';

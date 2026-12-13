@@ -20,6 +20,11 @@ export const attendanceStatusLabels = {
 } as const;
 export type AttendanceStatus = keyof typeof attendanceStatusLabels;
 
+export const punctualityLabels = {
+  ON_TIME: "Tepat waktu",
+  LATE: "Terlambat",
+} as const;
+
 export interface AttendanceRecord {
   attendanceId: string;
   attendanceDate: string;
@@ -27,7 +32,7 @@ export interface AttendanceRecord {
   checkOutAt: string | null;
   checkInFileId: string | null;
   checkOutFileId: string | null;
-  punctuality: "ON_TIME" | "LATE" | null;
+  punctuality: keyof typeof punctualityLabels | null;
 }
 
 export interface HistoryFilters {

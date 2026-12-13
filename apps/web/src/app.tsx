@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  CalendarClock,
   ClipboardCheck,
   ClipboardList,
   KeyRound,
@@ -23,6 +24,7 @@ import { destination, useAuth, type SessionUser } from "./auth/session";
 import { CorrectionsPage } from "./corrections/corrections-page";
 import { EmployeesPage } from "./employees/employees-page";
 import { EmployeeProfilePage } from "./employees/profile-page";
+import { SchedulePage } from "./schedule/schedule-page";
 import { Brand, ErrorNotice, Spinner } from "./ui/components";
 
 function RequireSession() {
@@ -84,6 +86,9 @@ function AppShell() {
                 </NavLink>
                 <NavLink to="/admin/corrections" className="nav-link">
                   <ClipboardCheck size={19} aria-hidden="true" /> Review koreksi
+                </NavLink>
+                <NavLink to="/admin/schedule" className="nav-link">
+                  <CalendarClock size={19} aria-hidden="true" /> Jadwal kerja
                 </NavLink>
               </>
             ) : (
@@ -174,6 +179,7 @@ export function App() {
           <Route path="/change-password" element={<ChangePasswordPage />} />
           <Route element={<RequireRole role="ADMIN" />}>
             <Route path="/admin/employees" element={<EmployeesPage />} />
+            <Route path="/admin/schedule" element={<SchedulePage />} />
             <Route
               path="/admin/corrections"
               element={<CorrectionsPage admin />}

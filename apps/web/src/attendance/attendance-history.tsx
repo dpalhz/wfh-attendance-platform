@@ -8,6 +8,7 @@ import { DateStatusFilterForm } from "../ui/date-status-filters";
 import {
   attendanceStatusLabels,
   listMyAttendance,
+  punctualityLabels,
   type AttendanceRecord,
   type HistoryFilters,
 } from "./attendance-api";
@@ -55,7 +56,7 @@ function HistoryRow({ row }: { row: AttendanceRecord }) {
         </span>
         {row.punctuality && (
           <span className="history-punctuality">
-            {row.punctuality === "LATE" ? "Terlambat" : "Tepat waktu"}
+            {punctualityLabels[row.punctuality]}
           </span>
         )}
       </td>

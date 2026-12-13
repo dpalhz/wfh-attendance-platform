@@ -3,20 +3,24 @@ import {
   CalendarDays,
   Camera,
   ChevronRight,
+  Clock3,
   LogIn,
   LogOut,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../api/http";
 import { useAuth } from "../auth/session";
+import { useWorkSchedule } from "../schedule/schedule-api";
 import { ErrorNotice } from "../ui/components";
 import {
   actionLabels,
   listMyAttendance,
+  punctualityLabels,
   type AttendanceRecord,
   type CheckpointKind,
 } from "./attendance-api";
 import {
+  attendanceTimeZoneLabel,
   formatAttendanceDate,
   formatAttendanceTime,
   todayInAttendanceZone,
@@ -28,11 +32,13 @@ import "./attendance.css";
 function CheckpointCard({
   kind,
   timestamp,
+  punctuality,
   waiting,
   onCapture,
 }: {
   kind: CheckpointKind;
   timestamp?: string | null;
+  punctuality?: AttendanceRecord["punctuality"];
   waiting: boolean;
   onCapture: () => void;
 }) {
@@ -57,6 +63,13 @@ function CheckpointCard({
               "Belum tercatat"
             )}
           </p>
+          {punctuality && (
+            <span
+              className={`status-badge${punctuality === "ON_TIME" ? " status-active" : ""}`}
+            >
+              {punctualityLabels[punctuality]}
+            </span>
+          )}
         </div>
       </div>
       <button
@@ -77,6 +90,7 @@ export function AttendancePage() {
   const [date, setDate] = useState(todayInAttendanceZone);
   const [capture, setCapture] = useState<CheckpointKind>();
   const [notice, setNotice] = useState<string>();
+  const schedule = useWorkSchedule(date);
   const today = useQuery({
     queryKey: ["attendance", "me", "today", date],
     queryFn: ({ signal }) =>
@@ -138,6 +152,29 @@ export function AttendancePage() {
             <time dateTime={date}>{formatAttendanceDate(date)}</time>
           </span>
         </header>
+        {schedule.data ? (
+          <p className="attendance-camera-note">
+            <Clock3 size={16} aria-hidden="true" />
+            <span>
+              Jam kerja{" "}
+              <strong>
+                {schedule.data.startTime}–{schedule.data.endTime}{" "}
+                {attendanceTimeZoneLabel()}
+              </strong>
+            </span>
+          </p>
+        ) : schedule.isError ? (
+          <div className="attendance-load-error">
+            <span className="field-hint">Jam kerja belum bisa dimuat.</span>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void schedule.refetch()}
+            >
+              Muat ulang jadwal
+            </button>
+          </div>
+        ) : null}
         {today.isError && (
           <div className="attendance-load-error">
             <ErrorNotice>
@@ -156,6 +193,7 @@ export function AttendancePage() {
           <CheckpointCard
             kind="CHECK_IN"
             timestamp={row?.checkInAt}
+            punctuality={row?.punctuality}
             waiting={today.isPending}
             onCapture={() => open("CHECK_IN")}
           />

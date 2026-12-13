@@ -147,4 +147,5 @@ message WorkSchedule {
   string end_time = 2;
   string timezone = 3;
   string effective_from = 4;
+  repeated uint32 rate_weekdays = 5; // ISO weekdays eligible for the default attendance rate.
 }

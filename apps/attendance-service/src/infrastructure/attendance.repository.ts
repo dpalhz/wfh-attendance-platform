@@ -14,6 +14,7 @@ export interface AttendanceRow extends RowDataPacket {
   checkOutAt: string | null;
   checkInFileId: string | null;
   checkOutFileId: string | null;
+  workStartTime: string | null;
 }
 
 export interface RecordedCheckpoint extends AttendanceRow {
@@ -65,7 +66,10 @@ interface AttendanceListFilters {
 
 const fields = `a.id, a.employee_id AS employeeId, a.attendance_date AS attendanceDate,
                 a.check_in_at AS checkInAt, a.check_out_at AS checkOutAt,
-                a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId`;
+                a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId,
+                (SELECT start_time FROM work_schedules
+                 WHERE effective_from <= a.attendance_date AND deleted_at IS NULL
+                 ORDER BY effective_from DESC LIMIT 1) AS workStartTime`;
 
 const statusPredicates: Record<AttendanceStatus, string> = {
   COMPLETE: "a.check_in_at IS NOT NULL AND a.check_out_at IS NOT NULL",

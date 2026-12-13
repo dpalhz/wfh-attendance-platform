@@ -67,6 +67,10 @@
   color: var(--muted);
 }
 
+.checkpoint-card .status-badge {
+  margin-top: 6px;
+}
+
 .checkpoint-time,
 .checkpoint-missing {
   margin-top: 4px;

@@ -8,19 +8,32 @@ import {
 } from "@wfh/contracts";
 import type { Attendance__Output } from "@wfh/contracts/generated/attendance/v1/Attendance";
 import type { Correction__Output } from "@wfh/contracts/generated/attendance/v1/Correction";
+import type { GetScheduleRequest } from "@wfh/contracts/generated/attendance/v1/GetScheduleRequest";
 import type { ListAttendanceRequest } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { ListAttendanceResponse__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceResponse";
 import type { ListCorrectionsRequest } from "@wfh/contracts/generated/attendance/v1/ListCorrectionsRequest";
 import type { ListCorrectionsResponse__Output } from "@wfh/contracts/generated/attendance/v1/ListCorrectionsResponse";
 import type { RecordCheckpointRequest } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
 import type { ReviewCorrectionRequest } from "@wfh/contracts/generated/attendance/v1/ReviewCorrectionRequest";
+import type { SetScheduleRequest } from "@wfh/contracts/generated/attendance/v1/SetScheduleRequest";
 import type { SubmitCorrectionRequest } from "@wfh/contracts/generated/attendance/v1/SubmitCorrectionRequest";
+import type { WorkSchedule__Output } from "@wfh/contracts/generated/attendance/v1/WorkSchedule";
 import { firstValueFrom, type Observable } from "rxjs";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
 
 interface AttendanceRpc {
+  getSchedule(
+    input: GetScheduleRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<WorkSchedule__Output>;
+  setSchedule(
+    input: SetScheduleRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<WorkSchedule__Output>;
   recordCheckpoint(
     input: RecordCheckpointRequest,
     metadata: Metadata,
@@ -61,6 +74,18 @@ export class AttendanceClient {
   list(input: ListAttendanceRequest, request: AuthenticatedRequest) {
     return this.invoke(request, (rpc, metadata, options) =>
       rpc.listAttendance(input, metadata, options),
+    );
+  }
+
+  getSchedule(input: GetScheduleRequest, request: AuthenticatedRequest) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.getSchedule(input, metadata, options),
+    );
+  }
+
+  setSchedule(input: SetScheduleRequest, request: AuthenticatedRequest) {
+    return this.invoke(request, (rpc, metadata, options) =>
+      rpc.setSchedule(input, metadata, options),
     );
   }
 

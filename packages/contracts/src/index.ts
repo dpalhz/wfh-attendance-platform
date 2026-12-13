@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 
+export { attendanceStatuses, type AttendanceStatus } from "./attendance";
 export {
   authorizationHeader,
   employeeAuthRpcKeyHeader,

@@ -1,6 +1,9 @@
 import {
   AlertCircle,
   CalendarCheck,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   LoaderCircle,
@@ -65,6 +68,56 @@ export function Field({
         </p>
       )}
     </div>
+  );
+}
+
+export function StatusSelect(props: ComponentProps<"select">) {
+  return (
+    <div className="status-filter">
+      <select {...props} />
+      <ChevronDown size={16} aria-hidden="true" />
+    </div>
+  );
+}
+
+export function Pagination({
+  page,
+  totalPages,
+  busy,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  busy: boolean;
+  onPageChange: (page: number) => void;
+}) {
+  if (!totalPages) return null;
+  return (
+    <footer className="pagination">
+      <span>
+        Halaman {page} dari {totalPages}
+      </span>
+      <div>
+        <button
+          className="button button-secondary"
+          type="button"
+          aria-label="Halaman sebelumnya"
+          disabled={page <= 1 || busy}
+          onClick={() => onPageChange(page - 1)}
+        >
+          <ChevronLeft size={18} aria-hidden="true" />
+        </button>
+        <button
+          className="button button-secondary"
+          type="button"
+          aria-label="Halaman berikutnya"
+          disabled={page >= totalPages || busy}
+          onClick={() => onPageChange(page + 1)}
+        >
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </footer>
   );
 }
 

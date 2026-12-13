@@ -1,6 +1,8 @@
 import { Type } from "class-transformer";
+import { attendanceStatuses, type AttendanceStatus } from "@wfh/contracts";
 import {
   IsDateString,
+  IsIn,
   IsInt,
   IsOptional,
   IsUUID,
@@ -40,6 +42,10 @@ export class ListAttendanceDto {
   @IsDateString({ strict: true })
   @IsOptional()
   dateTo?: string;
+
+  @IsIn(attendanceStatuses)
+  @IsOptional()
+  status?: AttendanceStatus;
 }
 
 export class AdminListAttendanceDto extends ListAttendanceDto {

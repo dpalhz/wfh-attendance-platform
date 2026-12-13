@@ -42,7 +42,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function destination(user: SessionUser): string {
   if (user.mustChangePassword) return "/change-password";
-  return user.role === "ADMIN" ? "/admin/employees" : "/employee";
+  return user.role === "ADMIN" ? "/admin/employees" : "/employee/attendance";
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {

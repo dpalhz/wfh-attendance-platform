@@ -52,6 +52,14 @@ message ListAttendanceRequest {
   optional string date_to = 4;
   optional Punctuality punctuality = 5;
   optional string employee_search = 6;
+  optional AttendanceStatus status = 7;
+}
+
+enum AttendanceStatus {
+  ATTENDANCE_STATUS_UNSPECIFIED = 0;
+  ATTENDANCE_STATUS_COMPLETE = 1;
+  ATTENDANCE_STATUS_CHECK_IN_ONLY = 2;
+  ATTENDANCE_STATUS_CHECK_OUT_ONLY = 3;
 }
 
 message ListAttendanceResponse {

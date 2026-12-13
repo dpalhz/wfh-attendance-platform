@@ -4,9 +4,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   KeyRound,
   Pencil,
   Plus,
@@ -18,7 +15,12 @@ import {
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "../api/http";
 import { useAuth } from "../auth/session";
-import { ErrorNotice, Spinner } from "../ui/components";
+import {
+  ErrorNotice,
+  Pagination,
+  Spinner,
+  StatusSelect,
+} from "../ui/components";
 import {
   CredentialsDialog,
   EmployeeActionDialog,
@@ -186,24 +188,21 @@ export function EmployeesPage() {
                 Cari
               </button>
             </form>
-            <div className="status-filter">
-              <select
-                aria-label="Filter status"
-                value={filters.status}
-                onChange={(event) =>
-                  setFilters((current) => ({
-                    ...current,
-                    page: 1,
-                    status: event.target.value as Filters["status"],
-                  }))
-                }
-              >
-                <option value="">Semua status</option>
-                <option value="ACTIVE">Aktif</option>
-                <option value="INACTIVE">Nonaktif</option>
-              </select>
-              <ChevronDown size={16} aria-hidden="true" />
-            </div>
+            <StatusSelect
+              aria-label="Filter status"
+              value={filters.status}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  page: 1,
+                  status: event.target.value as Filters["status"],
+                }))
+              }
+            >
+              <option value="">Semua status</option>
+              <option value="ACTIVE">Aktif</option>
+              <option value="INACTIVE">Nonaktif</option>
+            </StatusSelect>
           </div>
         </div>
         {list.isPending ? (
@@ -321,42 +320,15 @@ export function EmployeesPage() {
             </table>
           </div>
         )}
-        {meta && meta.totalPages > 0 && !list.isError && (
-          <footer className="pagination">
-            <span>
-              Halaman {meta.page} dari {meta.totalPages}
-            </span>
-            <div>
-              <button
-                className="button button-secondary"
-                type="button"
-                aria-label="Halaman sebelumnya"
-                disabled={filters.page <= 1 || list.isFetching}
-                onClick={() =>
-                  setFilters((current) => ({
-                    ...current,
-                    page: current.page - 1,
-                  }))
-                }
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                className="button button-secondary"
-                type="button"
-                aria-label="Halaman berikutnya"
-                disabled={filters.page >= meta.totalPages || list.isFetching}
-                onClick={() =>
-                  setFilters((current) => ({
-                    ...current,
-                    page: current.page + 1,
-                  }))
-                }
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          </footer>
+        {meta && !list.isError && (
+          <Pagination
+            page={meta.page}
+            totalPages={meta.totalPages}
+            busy={list.isFetching}
+            onPageChange={(page) =>
+              setFilters((current) => ({ ...current, page }))
+            }
+          />
         )}
       </section>
       {(dialog?.type === "create" || dialog?.type === "edit") && (

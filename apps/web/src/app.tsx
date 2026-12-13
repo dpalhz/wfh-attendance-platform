@@ -1,4 +1,10 @@
-import { KeyRound, LogOut, UserRound, UsersRound } from "lucide-react";
+import {
+  CalendarCheck,
+  KeyRound,
+  LogOut,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Navigate,
@@ -9,6 +15,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { errorMessage } from "./api/http";
+import { AttendancePage } from "./attendance/attendance-page";
 import { ChangePasswordPage, LoginPage } from "./auth/auth-pages";
 import { destination, useAuth, type SessionUser } from "./auth/session";
 import { EmployeesPage } from "./employees/employees-page";
@@ -72,9 +79,14 @@ function AppShell() {
                 <UsersRound size={19} aria-hidden="true" /> Karyawan
               </NavLink>
             ) : (
-              <NavLink to="/employee" className="nav-link">
-                <UserRound size={19} aria-hidden="true" /> Profil saya
-              </NavLink>
+              <>
+                <NavLink to="/employee/attendance" className="nav-link">
+                  <CalendarCheck size={19} aria-hidden="true" /> Absensi
+                </NavLink>
+                <NavLink to="/employee" className="nav-link" end>
+                  <UserRound size={19} aria-hidden="true" /> Profil saya
+                </NavLink>
+              </>
             ))}
           <NavLink to="/change-password" className="nav-link">
             <KeyRound size={18} aria-hidden="true" /> Ganti password
@@ -153,6 +165,7 @@ export function App() {
             <Route path="/admin/employees" element={<EmployeesPage />} />
           </Route>
           <Route element={<RequireRole role="EMPLOYEE" />}>
+            <Route path="/employee/attendance" element={<AttendancePage />} />
             <Route path="/employee" element={<EmployeeProfilePage />} />
           </Route>
         </Route>

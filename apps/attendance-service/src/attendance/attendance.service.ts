@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { status, type Metadata } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
-import { requestIdPattern, uuidPattern } from "@wfh/contracts";
+import {
+  attendanceStatuses,
+  requestIdPattern,
+  uuidPattern,
+} from "@wfh/contracts";
 import type { Attendance } from "@wfh/contracts/generated/attendance/v1/Attendance";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
@@ -174,6 +178,9 @@ export class AttendanceService {
       );
     }
     const page = request.pagination?.page ?? 1;
+    const attendanceStatus = attendanceStatuses.find(
+      (value) => request.status === `ATTENDANCE_STATUS_${value}`,
+    );
     const pageSize =
       request.pagination?.pageSize ?? attendanceConfig.defaultPageSize;
     const offset = (page - 1) * pageSize;
@@ -184,6 +191,9 @@ export class AttendanceService {
       !Number.isSafeInteger(offset) ||
       request.employeeSearch !== undefined ||
       request.punctuality !== undefined ||
+      (request.status !== undefined &&
+        request.status !== "ATTENDANCE_STATUS_UNSPECIFIED" &&
+        !attendanceStatus) ||
       request.pagination?.sortBy !== undefined ||
       request.pagination?.sortOrder !== undefined
     ) {
@@ -197,6 +207,7 @@ export class AttendanceService {
         actor.role === "ROLE_EMPLOYEE" ? actor.employeeId : requestedEmployeeId,
       dateFrom,
       dateTo,
+      status: attendanceStatus,
       pageSize,
       offset,
     });

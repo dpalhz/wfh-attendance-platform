@@ -1,0 +1,278 @@
+.page.attendance-page {
+  max-width: 1120px;
+}
+
+.panel.attendance-today {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 3vw, 27px);
+  border-top: 3px solid var(--primary);
+}
+
+.attendance-today-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.attendance-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 7px;
+  background: var(--soft);
+  color: var(--burgundy);
+  padding: 7px 10px;
+  font-size: 0.83rem;
+  font-weight: 650;
+}
+
+.attendance-load-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.checkpoint-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.checkpoint-card {
+  display: grid;
+  gap: 20px;
+  padding: 17px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #fbfafa;
+}
+
+.checkpoint-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checkpoint-card-header .feature-icon {
+  flex: 0 0 auto;
+}
+
+.checkpoint-card h3 {
+  font-size: 0.81rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.checkpoint-time,
+.checkpoint-missing {
+  margin-top: 4px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.checkpoint-time {
+  font-size: clamp(1.1rem, 2.3vw, 1.5rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkpoint-missing {
+  font-size: 0.95rem;
+}
+
+.checkpoint-card .checkpoint-button {
+  justify-content: space-between;
+}
+
+.attendance-camera-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.attendance-camera-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.history-toolbar {
+  display: grid;
+  gap: 17px;
+  padding: clamp(16px, 3vw, 23px);
+}
+
+.history-filters {
+  --filter-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 160px) minmax(0, 160px) minmax(0, 160px) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 9px;
+}
+
+.history-filters .field input {
+  font-size: 0.875rem;
+  height: var(--filter-height);
+}
+
+.history-filter-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.history-filter-actions .button {
+  min-height: var(--filter-height);
+  border-color: var(--field-edge);
+}
+
+.history-date-error {
+  grid-column: 1 / -1;
+}
+
+.history-table {
+  min-width: 0;
+}
+
+.history-table tbody {
+  font-size: 0.85rem;
+}
+
+.history-table td time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-missing,
+.history-punctuality {
+  color: var(--muted);
+}
+
+.history-punctuality {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+
+.camera-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  max-height: min(42vh, 340px);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #f6f3f2;
+}
+
+.camera-frame video,
+.camera-frame img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #262626;
+}
+
+.camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: #f6f3f2;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.camera-placeholder .loading-state {
+  padding: 0;
+}
+
+.camera-actions {
+  flex-wrap: wrap;
+}
+
+.attendance-progress {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.attendance-progress progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--primary);
+}
+
+@media (max-width: 1040px) {
+  .history-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 690px) {
+  .checkpoint-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .checkpoint-card {
+    gap: 12px;
+  }
+
+  .history-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .history-table tbody,
+  .history-table tr {
+    display: grid;
+  }
+
+  .history-table tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 13px 16px;
+    border-top: 1px solid var(--edge);
+  }
+
+  .history-table tbody th,
+  .history-table tbody td {
+    border: 0;
+    padding: 0;
+  }
+
+  .history-table th[scope="row"] {
+    grid-column: 1 / -1;
+  }
+
+  .history-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-bottom: 3px;
+  }
+
+  .history-table .history-status-cell {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 410px) {
+  .history-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

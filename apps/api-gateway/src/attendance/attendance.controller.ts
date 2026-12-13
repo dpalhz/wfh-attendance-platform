@@ -133,6 +133,7 @@ export class AttendanceController {
         pagination: { page: query.page, pageSize: query.pageSize },
         dateFrom: query.dateFrom,
         dateTo: query.dateTo,
+        status: query.status ? `ATTENDANCE_STATUS_${query.status}` : undefined,
         employeeId,
       },
       request,

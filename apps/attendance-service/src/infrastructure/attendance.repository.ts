@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import type { AttendanceStatus } from "@wfh/contracts";
 import { MysqlDatabase } from "@wfh/runtime";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
@@ -39,6 +40,7 @@ interface AttendanceListFilters {
   employeeId?: string;
   dateFrom?: string;
   dateTo?: string;
+  status?: AttendanceStatus;
   offset: number;
   pageSize: number;
 }
@@ -46,6 +48,12 @@ interface AttendanceListFilters {
 const fields = `a.id, a.employee_id AS employeeId, a.attendance_date AS attendanceDate,
                 a.check_in_at AS checkInAt, a.check_out_at AS checkOutAt,
                 a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId`;
+
+const statusPredicates: Record<AttendanceStatus, string> = {
+  COMPLETE: "a.check_in_at IS NOT NULL AND a.check_out_at IS NOT NULL",
+  CHECK_IN_ONLY: "a.check_in_at IS NOT NULL AND a.check_out_at IS NULL",
+  CHECK_OUT_ONLY: "a.check_in_at IS NULL AND a.check_out_at IS NOT NULL",
+};
 
 @Injectable()
 export class AttendanceRepository {
@@ -205,6 +213,9 @@ export class AttendanceRepository {
     if (filters.dateTo) {
       predicates.push("a.attendance_date <= ?");
       parameters.push(filters.dateTo);
+    }
+    if (filters.status) {
+      predicates.push(statusPredicates[filters.status]);
     }
     const where = predicates.join(" AND ");
     return this.database.transaction(async (connection) => {

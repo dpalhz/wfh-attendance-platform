@@ -1,6 +1,7 @@
 import {
   correctionStatuses,
   correctionTextMaxBytes,
+  maxListSearchLength,
   utcTimestampPattern,
   type CorrectionStatus,
 } from "@wfh/contracts";
@@ -64,4 +65,9 @@ export class AdminListCorrectionsDto extends ListCorrectionsDto {
   @IsUUID()
   @IsOptional()
   employeeId?: string;
+
+  @IsString()
+  @MaxLength(maxListSearchLength)
+  @IsOptional()
+  search?: string;
 }

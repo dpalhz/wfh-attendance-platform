@@ -3,6 +3,7 @@ import type { CorrectionStatus } from "@wfh/contracts";
 import { MysqlDatabase } from "@wfh/runtime";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { attendanceConfig } from "../config";
+import { addEmployeeListPredicates } from "./employee-list-predicates";
 
 export interface CorrectionInput {
   attendanceDate: string;
@@ -33,6 +34,14 @@ const fields = `id, employee_id AS employeeId, attendance_date AS attendanceDate
   requested_check_in_at AS requestedCheckInAt, requested_check_out_at AS requestedCheckOutAt,
   reason, evidence_file_id AS evidenceFileId, status, created_at AS createdAt,
   reviewed_by AS reviewedBy, reviewed_at AS reviewedAt, rejection_reason AS rejectionReason`;
+
+export const correctionSortColumns = {
+  createdAt: "created_at",
+  attendanceDate: "attendance_date",
+  reviewedAt: "reviewed_at",
+  employeeId: "employee_id",
+  status: "status",
+};
 
 @Injectable()
 export class CorrectionRepository {
@@ -124,18 +133,17 @@ export class CorrectionRepository {
 
   list(filters: {
     employeeId?: string;
+    employeeIds?: string[];
     status?: CorrectionStatus;
     dateFrom?: string;
     dateTo?: string;
     offset: number;
     pageSize: number;
+    orderBy: string;
   }) {
     const predicates = ["deleted_at IS NULL"];
-    const parameters: string[] = [];
-    if (filters.employeeId) {
-      predicates.push("employee_id = ?");
-      parameters.push(filters.employeeId);
-    }
+    const parameters: (string | number)[] = [];
+    addEmployeeListPredicates(predicates, parameters, filters);
     if (filters.status) {
       predicates.push("status = ?");
       parameters.push(filters.status);
@@ -164,7 +172,7 @@ export class CorrectionRepository {
       );
       const [rows] = await connection.execute<CorrectionRow[]>(
         `SELECT ${fields} FROM attendance_corrections WHERE ${where}
-         ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`,
+         ORDER BY ${filters.orderBy}, id ASC LIMIT ? OFFSET ?`,
         [...parameters, filters.pageSize, filters.offset],
       );
       return { rows, totalItems: counts[0].totalItems };

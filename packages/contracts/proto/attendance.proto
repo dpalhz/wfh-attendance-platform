@@ -109,6 +109,7 @@ message ListCorrectionsRequest {
   optional CorrectionStatus status = 3;
   optional string date_from = 4;
   optional string date_to = 5;
+  optional string employee_search = 6;
 }
 
 message ListCorrectionsResponse {

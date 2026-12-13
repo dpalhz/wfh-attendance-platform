@@ -5,16 +5,17 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from "@nestjs/common";
-import { uuidPattern } from "@wfh/contracts";
+import { maxListSearchLength, uuidPattern } from "@wfh/contracts";
 import type { Employee } from "@wfh/contracts/generated/employee/v1/Employee";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { UpdateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
-import { requireEmployeeAuthKey } from "@wfh/runtime";
+import { listPage, requireEmployeeAuthKey } from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { employeeConfig } from "../config";
 import {
   EmployeeRepository,
+  employeeSortColumns,
   type EmployeeRow,
   type EmployeeStatus,
 } from "../infrastructure/employee.repository";
@@ -188,16 +189,13 @@ export class EmployeeService
 
   async list(request: ListEmployeesRequest__Output, metadata: Metadata) {
     this.admin(await this.auth.actor(metadata));
-    const page = request.pagination?.page ?? 1;
-    const pageSize =
-      request.pagination?.pageSize ?? employeeConfig.defaultPageSize;
-    const offset = (page - 1) * pageSize;
-    if (
-      page < 1 ||
-      pageSize < 1 ||
-      pageSize > employeeConfig.maxPageSize ||
-      !Number.isSafeInteger(offset)
-    ) {
+    const pagination = listPage(
+      request.pagination,
+      employeeConfig,
+      employeeSortColumns,
+      "createdAt",
+    );
+    if (!pagination) {
       throw employeeError(
         status.INVALID_ARGUMENT,
         "Invalid employee pagination.",
@@ -208,14 +206,18 @@ export class EmployeeService
       filterStatus = "ACTIVE";
     } else if (request.status === "EMPLOYEE_STATUS_INACTIVE") {
       filterStatus = "INACTIVE";
+    } else if (
+      request.status !== undefined &&
+      request.status !== "EMPLOYEE_STATUS_UNSPECIFIED"
+    ) {
+      throw employeeError(status.INVALID_ARGUMENT, "Invalid employee status.");
     }
     const search = request.search?.trim() || undefined;
-    if (search && [...search].length > 254) {
+    if (request.search && [...request.search].length > maxListSearchLength) {
       throw employeeError(status.INVALID_ARGUMENT, "Invalid employee search.");
     }
     const { rows, totalItems } = await this.repository.list({
-      pageSize,
-      offset,
+      ...pagination,
       status: filterStatus,
       search,
       emailIndex:
@@ -224,12 +226,19 @@ export class EmployeeService
     return {
       employees: rows.map((row) => this.toEmployee(row)),
       pageInfo: {
-        page,
-        pageSize,
+        page: pagination.page,
+        pageSize: pagination.pageSize,
         totalItems,
-        totalPages: Math.ceil(totalItems / pageSize),
+        totalPages: Math.ceil(totalItems / pagination.pageSize),
       },
     };
+  }
+
+  async searchEmployeeIds(search: string, metadata: Metadata) {
+    this.admin(await this.auth.actor(metadata));
+    return this.repository.searchEmployeeIds(
+      nonempty(search, maxListSearchLength),
+    );
   }
 
   async update(request: UpdateEmployeeRequest__Output, metadata: Metadata) {

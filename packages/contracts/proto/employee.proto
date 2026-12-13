@@ -10,6 +10,7 @@ service EmployeeService {
   rpc CreateEmployee(CreateEmployeeRequest) returns (CreateEmployeeResponse);
   rpc GetEmployee(EmployeeRequest) returns (Employee);
   rpc ListEmployees(ListEmployeesRequest) returns (ListEmployeesResponse);
+  rpc SearchEmployeeIds(SearchEmployeeIdsRequest) returns (stream SearchEmployeeIdsResponse);
   rpc UpdateEmployee(UpdateEmployeeRequest) returns (Employee);
   rpc DeactivateEmployee(EmployeeRequest) returns (common.v1.Empty);
   rpc ResetPassword(EmployeeRequest) returns (auth.v1.EmployeeCredentials);
@@ -56,6 +57,14 @@ message ListEmployeesRequest {
 message ListEmployeesResponse {
   repeated Employee employees = 1;
   common.v1.PageInfo page_info = 2;
+}
+
+message SearchEmployeeIdsRequest {
+  string search = 1;
+}
+
+message SearchEmployeeIdsResponse {
+  repeated string employee_ids = 1;
 }
 
 message UpdateEmployeeRequest {

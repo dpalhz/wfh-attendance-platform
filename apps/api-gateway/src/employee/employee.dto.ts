@@ -1,15 +1,13 @@
-import { Type } from "class-transformer";
 import {
   IsEmail,
   IsIn,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
-  Min,
   ValidateIf,
 } from "class-validator";
+import { SearchPageDto } from "../pagination.dto";
 
 export class CreateEmployeeDto {
   @IsString()
@@ -46,25 +44,8 @@ export class UpdateEmployeeDto {
   email?: string;
 }
 
-export class ListEmployeesDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @IsOptional()
-  page?: number;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @IsOptional()
-  pageSize?: number;
-
+export class ListEmployeesDto extends SearchPageDto {
   @IsIn(["ACTIVE", "INACTIVE"])
   @IsOptional()
   status?: "ACTIVE" | "INACTIVE";
-
-  @IsString()
-  @MaxLength(254)
-  @IsOptional()
-  search?: string;
 }

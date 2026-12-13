@@ -3,15 +3,18 @@ import { status, type Metadata } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import {
   attendanceStatuses,
+  punctualities,
   requestIdPattern,
   uuidPattern,
 } from "@wfh/contracts";
 import type { Attendance } from "@wfh/contracts/generated/attendance/v1/Attendance";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
+import { listPage } from "@wfh/runtime";
 import { attendanceConfig } from "../config";
 import {
   AttendanceRepository,
+  attendanceSortColumns,
   type CheckpointKind,
   type NormalCheckpoint,
   type RecordedCheckpoint,
@@ -134,8 +137,8 @@ export class AttendanceService {
     }
   }
 
-  async list(request: ListAttendanceRequest__Output, metadata: Metadata) {
-    const { actor } = await this.peers.authenticate(metadata);
+  async list(request: ListAttendanceRequest__Output, incoming: Metadata) {
+    const { actor, metadata } = await this.peers.authenticate(incoming);
     const requestedEmployeeId = request.employeeId?.toLowerCase();
     if (
       requestedEmployeeId !== undefined &&
@@ -162,47 +165,54 @@ export class AttendanceService {
         "Invalid attendance date range.",
       );
     }
-    const page = request.pagination?.page ?? 1;
     const attendanceStatus = attendanceStatuses.find(
       (value) => request.status === `ATTENDANCE_STATUS_${value}`,
     );
-    const pageSize =
-      request.pagination?.pageSize ?? attendanceConfig.defaultPageSize;
-    const offset = (page - 1) * pageSize;
+    const punctuality = punctualities.find(
+      (value) => request.punctuality === `PUNCTUALITY_${value}`,
+    );
+    const pagination = listPage(
+      request.pagination,
+      attendanceConfig,
+      attendanceSortColumns,
+      "attendanceDate",
+    );
     if (
-      page < 1 ||
-      pageSize < 1 ||
-      pageSize > attendanceConfig.maxPageSize ||
-      !Number.isSafeInteger(offset) ||
-      request.employeeSearch !== undefined ||
-      request.punctuality !== undefined ||
+      !pagination ||
       (request.status !== undefined &&
         request.status !== "ATTENDANCE_STATUS_UNSPECIFIED" &&
         !attendanceStatus) ||
-      request.pagination?.sortBy !== undefined ||
-      request.pagination?.sortOrder !== undefined
+      (request.punctuality !== undefined &&
+        request.punctuality !== "PUNCTUALITY_UNSPECIFIED" &&
+        !punctuality)
     ) {
       throw attendanceError(
         status.INVALID_ARGUMENT,
         "Invalid attendance pagination or filters.",
       );
     }
+    const employeeIds = await this.peers.matchingEmployees(
+      request.employeeSearch,
+      actor,
+      metadata,
+    );
     const { rows, totalItems } = await this.repository.list({
       employeeId:
         actor.role === "ROLE_EMPLOYEE" ? actor.employeeId : requestedEmployeeId,
+      employeeIds,
       dateFrom,
       dateTo,
       status: attendanceStatus,
-      pageSize,
-      offset,
+      punctuality,
+      ...pagination,
     });
     return {
       attendance: rows.map(attendanceSummary),
       pageInfo: {
-        page,
-        pageSize,
+        page: pagination.page,
+        pageSize: pagination.pageSize,
         totalItems,
-        totalPages: Math.ceil(totalItems / pageSize),
+        totalPages: Math.ceil(totalItems / pagination.pageSize),
       },
     };
   }

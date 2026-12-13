@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { AttendanceStatus } from "@wfh/contracts";
+import type { AttendanceStatus, Punctuality } from "@wfh/contracts";
 import { MysqlDatabase } from "@wfh/runtime";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { attendanceConfig } from "../config";
+import { addEmployeeListPredicates } from "./employee-list-predicates";
 
 export type CheckpointKind = "CHECK_IN" | "CHECK_OUT";
 
@@ -14,7 +16,7 @@ export interface AttendanceRow extends RowDataPacket {
   checkOutAt: string | null;
   checkInFileId: string | null;
   checkOutFileId: string | null;
-  workStartTime: string | null;
+  late: 0 | 1 | null;
 }
 
 export interface RecordedCheckpoint extends AttendanceRow {
@@ -57,19 +59,32 @@ interface EffectiveCheckpoint extends RowDataPacket {
 
 interface AttendanceListFilters {
   employeeId?: string;
+  employeeIds?: string[];
   dateFrom?: string;
   dateTo?: string;
   status?: AttendanceStatus;
+  punctuality?: Punctuality;
   offset: number;
   pageSize: number;
+  orderBy: string;
 }
+
+const late = `(TIME(CONVERT_TZ(a.check_in_at, '+00:00', ?)) >
+  (SELECT start_time FROM work_schedules
+   WHERE effective_from <= a.attendance_date AND deleted_at IS NULL
+   ORDER BY effective_from DESC LIMIT 1))`;
 
 const fields = `a.id, a.employee_id AS employeeId, a.attendance_date AS attendanceDate,
                 a.check_in_at AS checkInAt, a.check_out_at AS checkOutAt,
-                a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId,
-                (SELECT start_time FROM work_schedules
-                 WHERE effective_from <= a.attendance_date AND deleted_at IS NULL
-                 ORDER BY effective_from DESC LIMIT 1) AS workStartTime`;
+                a.check_in_file_id AS checkInFileId, a.check_out_file_id AS checkOutFileId, ${late} AS late`;
+
+export const attendanceSortColumns = {
+  attendanceDate: "a.attendance_date",
+  employeeId: "a.employee_id",
+  checkInAt: "a.check_in_at",
+  checkOutAt: "a.check_out_at",
+  punctuality: "late",
+};
 
 const statusPredicates: Record<AttendanceStatus, string> = {
   COMPLETE: "a.check_in_at IS NOT NULL AND a.check_out_at IS NOT NULL",
@@ -90,7 +105,7 @@ export class AttendanceRepository {
        JOIN attendances a ON a.id = c.attendance_id
        WHERE c.request_id = ? AND c.source = 'NORMAL'
          AND c.deleted_at IS NULL AND a.deleted_at IS NULL`,
-      [requestId],
+      [attendanceConfig.timezone, requestId],
     );
     return rows[0] ?? null;
   }
@@ -106,7 +121,7 @@ export class AttendanceRepository {
       `SELECT ${fields} FROM attendances a
        WHERE a.employee_id = ? AND a.attendance_date = ? AND a.deleted_at IS NULL
        ${connection ? "FOR UPDATE" : ""}`,
-      [employeeId, date],
+      [attendanceConfig.timezone, employeeId, date],
     );
 
     return rows[0] ?? null;
@@ -194,7 +209,14 @@ export class AttendanceRepository {
         attendance.id,
       ],
     );
-    return updated;
+    const result = await this.findByEmployeeDate(
+      attendance.employeeId,
+      attendance.attendanceDate,
+      connection,
+    );
+    if (!result)
+      throw new Error("Attendance day disappeared during recalculation.");
+    return result;
   }
 
   async appendAudit(
@@ -228,11 +250,8 @@ export class AttendanceRepository {
 
   list(filters: AttendanceListFilters) {
     const predicates = ["a.deleted_at IS NULL"];
-    const parameters: string[] = [];
-    if (filters.employeeId) {
-      predicates.push("a.employee_id = ?");
-      parameters.push(filters.employeeId);
-    }
+    const parameters: (string | number)[] = [];
+    addEmployeeListPredicates(predicates, parameters, filters);
     if (filters.dateFrom) {
       predicates.push("a.attendance_date >= ?");
       parameters.push(filters.dateFrom);
@@ -244,6 +263,13 @@ export class AttendanceRepository {
     if (filters.status) {
       predicates.push(statusPredicates[filters.status]);
     }
+    if (filters.punctuality) {
+      predicates.push(`${late} = ?`);
+      parameters.push(
+        attendanceConfig.timezone,
+        filters.punctuality === "LATE" ? 1 : 0,
+      );
+    }
     const where = predicates.join(" AND ");
     return this.database.transaction(async (connection) => {
       const [counts] = await connection.execute<
@@ -254,8 +280,13 @@ export class AttendanceRepository {
       );
       const [rows] = await connection.execute<AttendanceRow[]>(
         `SELECT ${fields} FROM attendances a WHERE ${where}
-         ORDER BY a.attendance_date DESC, a.employee_id ASC LIMIT ? OFFSET ?`,
-        [...parameters, filters.pageSize, filters.offset],
+         ORDER BY ${filters.orderBy}, a.employee_id ASC, a.attendance_date DESC LIMIT ? OFFSET ?`,
+        [
+          attendanceConfig.timezone,
+          ...parameters,
+          filters.pageSize,
+          filters.offset,
+        ],
       );
       return { rows, totalItems: counts[0].totalItems };
     });

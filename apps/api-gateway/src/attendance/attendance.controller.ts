@@ -18,6 +18,7 @@ import type { Attendance__Output } from "@wfh/contracts/generated/attendance/v1/
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
+import { rpcPagination } from "../pagination.dto";
 import { getRequestId } from "../request-logging";
 import { AttendanceClient } from "./attendance-client";
 import {
@@ -97,7 +98,7 @@ export class AttendanceController {
     @Query() query: AdminListAttendanceDto,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.list(query, request, query.employeeId);
+    return this.list(query, request, query);
   }
 
   private async record(
@@ -126,15 +127,19 @@ export class AttendanceController {
   private async list(
     query: ListAttendanceDto,
     request: AuthenticatedRequest,
-    employeeId?: string,
+    filters?: Pick<AdminListAttendanceDto, "employeeId" | "search">,
   ) {
     const result = await this.attendance.list(
       {
-        pagination: { page: query.page, pageSize: query.pageSize },
+        pagination: rpcPagination(query),
         dateFrom: query.dateFrom,
         dateTo: query.dateTo,
         status: query.status ? `ATTENDANCE_STATUS_${query.status}` : undefined,
-        employeeId,
+        punctuality: query.punctuality
+          ? `PUNCTUALITY_${query.punctuality}`
+          : undefined,
+        employeeId: filters?.employeeId,
+        employeeSearch: filters?.search,
       },
       request,
     );

@@ -25,6 +25,7 @@ import type { Employee__Output } from "@wfh/contracts/generated/employee/v1/Empl
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
+import { rpcPagination } from "../pagination.dto";
 import { EmployeeClient } from "./employee-client";
 import {
   CreateEmployeeDto,
@@ -92,6 +93,7 @@ export class EmployeeController {
   }
 
   @Get()
+  @Header("Cache-Control", "no-store")
   @Permissions("employee.read")
   async list(
     @Query() query: ListEmployeesDto,
@@ -99,7 +101,7 @@ export class EmployeeController {
   ) {
     const result = await this.employees.list(
       {
-        pagination: { page: query.page, pageSize: query.pageSize },
+        pagination: rpcPagination(query),
         status: query.status ? `EMPLOYEE_STATUS_${query.status}` : undefined,
         search: query.search,
       },

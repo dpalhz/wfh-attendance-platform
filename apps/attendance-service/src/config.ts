@@ -1,3 +1,4 @@
+import { maxListPageSize } from "@wfh/contracts";
 import { loadConfig, readGrpcServiceConfig } from "@wfh/runtime";
 
 const config = loadConfig(__dirname);
@@ -21,7 +22,11 @@ export const attendanceConfig = {
   rpcTimeoutMs: config.positiveInteger("grpc_clients", "timeout_ms"),
   timezone: config.required("attendance", "timezone"),
   defaultPageSize: config.positiveInteger("pagination", "default_page_size"),
-  maxPageSize: config.positiveInteger("pagination", "max_page_size"),
+  maxPageSize: config.positiveInteger(
+    "pagination",
+    "max_page_size",
+    maxListPageSize,
+  ),
   grpcTarget(service: "auth" | "employee" | "storage") {
     return config.required("grpc_clients", service);
   },

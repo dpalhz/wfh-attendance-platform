@@ -4,6 +4,7 @@ import type { ClientGrpc } from "@nestjs/microservices";
 import {
   authorizationHeader,
   grpcServices,
+  maxListSearchLength,
   requestIdHeader,
   uuidPattern,
 } from "@wfh/contracts";
@@ -11,9 +12,11 @@ import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
 import type { Eligibility__Output } from "@wfh/contracts/generated/employee/v1/Eligibility";
 import type { EmployeeRequest } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
+import type { SearchEmployeeIdsRequest } from "@wfh/contracts/generated/employee/v1/SearchEmployeeIdsRequest";
+import type { SearchEmployeeIdsResponse__Output } from "@wfh/contracts/generated/employee/v1/SearchEmployeeIdsResponse";
 import type { File__Output } from "@wfh/contracts/generated/storage/v1/File";
 import type { FileRequest } from "@wfh/contracts/generated/storage/v1/FileRequest";
-import { firstValueFrom, type Observable } from "rxjs";
+import { firstValueFrom, reduce, type Observable } from "rxjs";
 import { attendanceConfig } from "../config";
 import { attendanceError } from "./attendance-errors";
 
@@ -30,6 +33,11 @@ interface EmployeeRpc {
     metadata: Metadata,
     options: CallOptions,
   ): Observable<Eligibility__Output>;
+  searchEmployeeIds(
+    input: SearchEmployeeIdsRequest,
+    metadata: Metadata,
+    options: CallOptions,
+  ): Observable<SearchEmployeeIdsResponse__Output>;
 }
 interface StorageRpc {
   getFile(
@@ -91,6 +99,36 @@ export class AttendancePeers {
     );
     return this.invoke((options) =>
       rpc.checkEligibility({ employeeId }, metadata, options),
+    );
+  }
+
+  matchingEmployees(
+    search: string | undefined,
+    actor: Actor,
+    metadata: Metadata,
+  ) {
+    if (search === undefined) return undefined;
+    if (actor.role !== "ROLE_ADMIN") {
+      throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
+    }
+    if ([...search].length > maxListSearchLength) {
+      throw attendanceError(
+        status.INVALID_ARGUMENT,
+        "Invalid employee search.",
+      );
+    }
+    search = search.trim();
+    if (!search) return undefined;
+    const rpc = this.employees.getService<EmployeeRpc>(
+      grpcServices.employee.service,
+    );
+    return this.invoke((options) =>
+      rpc.searchEmployeeIds({ search }, metadata, options).pipe(
+        reduce((ids, batch) => {
+          for (const id of batch.employeeIds) ids.push(id);
+          return ids;
+        }, [] as string[]),
+      ),
     );
   }
 

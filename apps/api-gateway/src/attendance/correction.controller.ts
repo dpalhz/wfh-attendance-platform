@@ -26,6 +26,7 @@ import type { CorrectionAction } from "@wfh/contracts/generated/attendance/v1/Co
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
+import { rpcPagination } from "../pagination.dto";
 import { getRequestId } from "../request-logging";
 import { StorageClient } from "../storage/storage-client";
 import { AttendanceClient } from "./attendance-client";
@@ -106,7 +107,7 @@ export class CorrectionController {
     @Query() query: AdminListCorrectionsDto,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.list(query, request, query.employeeId);
+    return this.list(query, request, query);
   }
 
   @Post(":id/approve")
@@ -184,15 +185,16 @@ export class CorrectionController {
   private async list(
     query: ListCorrectionsDto,
     request: AuthenticatedRequest,
-    employeeId?: string,
+    filters?: Pick<AdminListCorrectionsDto, "employeeId" | "search">,
   ) {
     const result = await this.attendance.listCorrections(
       {
-        pagination: { page: query.page, pageSize: query.pageSize },
+        pagination: rpcPagination(query),
         dateFrom: query.dateFrom,
         dateTo: query.dateTo,
         status: query.status ? `CORRECTION_STATUS_${query.status}` : undefined,
-        employeeId,
+        employeeId: filters?.employeeId,
+        employeeSearch: filters?.search,
       },
       request,
     );

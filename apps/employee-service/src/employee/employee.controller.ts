@@ -4,9 +4,11 @@ import { GrpcMethod } from "@nestjs/microservices";
 import type { CreateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { EmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/EmployeeRequest";
 import type { ListEmployeesRequest__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
+import type { SearchEmployeeIdsRequest__Output } from "@wfh/contracts/generated/employee/v1/SearchEmployeeIdsRequest";
 import type { ResolveEmployeeEmailRequest__Output } from "@wfh/contracts/generated/employee/v1/ResolveEmployeeEmailRequest";
 import type { UpdateEmployeeRequest__Output } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
-import { serviceConfig } from "../config";
+import { bufferCount, concatMap, from, map } from "rxjs";
+import { employeeConfig, serviceConfig } from "../config";
 import { EmployeeService } from "./employee.service";
 
 @Controller()
@@ -26,6 +28,17 @@ export class EmployeeController {
   @GrpcMethod(serviceConfig.rpcServiceName, "ListEmployees")
   list(request: ListEmployeesRequest__Output, metadata: Metadata) {
     return this.employees.list(request, metadata);
+  }
+
+  @GrpcMethod(serviceConfig.rpcServiceName, "SearchEmployeeIds")
+  searchIds(request: SearchEmployeeIdsRequest__Output, metadata: Metadata) {
+    return from(
+      this.employees.searchEmployeeIds(request.search, metadata),
+    ).pipe(
+      concatMap((rows) => from(rows)),
+      bufferCount(employeeConfig.maxPageSize),
+      map((rows) => ({ employeeIds: rows.map(({ id }) => id) })),
+    );
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "UpdateEmployee")

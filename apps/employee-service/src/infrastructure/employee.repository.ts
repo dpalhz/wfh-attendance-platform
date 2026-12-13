@@ -30,6 +30,19 @@ const fields = `id, employee_number AS employeeNumber, full_name AS fullName,
                 status, lifecycle_state AS lifecycleState, created_by AS createdBy,
                 updated_by AS updatedBy, deleted_at AS deletedAt`;
 const visible = "deleted_at IS NULL AND lifecycle_state = 'READY'";
+const textSearch =
+  "employee_number LIKE ? ESCAPE '!' OR full_name LIKE ? ESCAPE '!'";
+
+export const employeeSortColumns = {
+  createdAt: "created_at",
+  fullName: "full_name",
+  employeeNumber: "employee_number",
+  status: "status",
+};
+
+function searchPattern(search: string) {
+  return `%${search.replace(/[!%_]/g, "!$&")}%`;
+}
 
 @Injectable()
 export class EmployeeRepository {
@@ -58,6 +71,7 @@ export class EmployeeRepository {
     status?: EmployeeStatus;
     search?: string;
     emailIndex?: Buffer;
+    orderBy: string;
   }) {
     const predicates = [visible];
     const parameters: (string | Buffer)[] = [];
@@ -66,10 +80,7 @@ export class EmployeeRepository {
       parameters.push(input.status);
     }
     if (input.search) {
-      const escaped = input.search.replace(/[!%_]/g, "!$&");
-      const pattern = `%${escaped}%`;
-      const textSearch =
-        "employee_number LIKE ? ESCAPE '!' OR full_name LIKE ? ESCAPE '!'";
+      const pattern = searchPattern(input.search);
       predicates.push(
         input.emailIndex
           ? `(${textSearch} OR active_email_blind_index = ?)`
@@ -90,11 +101,23 @@ export class EmployeeRepository {
       );
       const [rows] = await connection.execute<EmployeeRow[]>(
         `SELECT ${fields} FROM employees WHERE ${where}
-         ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`,
+         ORDER BY ${input.orderBy}, id ASC LIMIT ? OFFSET ?`,
         [...parameters, input.pageSize, input.offset],
       );
       return { rows, totalItems: total[0].totalItems };
     });
+  }
+
+  async searchEmployeeIds(search: string) {
+    const pattern = searchPattern(search);
+    const [rows] = await this.database.pool.execute<
+      (RowDataPacket & { id: string })[]
+    >(
+      `SELECT id FROM employees
+       WHERE lifecycle_state IN ('READY', 'DELETING') AND (${textSearch})`,
+      [pattern, pattern],
+    );
+    return rows;
   }
 
   async insertDraft(id: string, actorId: string, input: EmployeeWrite) {

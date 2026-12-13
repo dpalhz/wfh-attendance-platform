@@ -6,6 +6,9 @@ export const attendanceStatuses = [
 
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 
+export const punctualities = ["ON_TIME", "LATE"] as const;
+export type Punctuality = (typeof punctualities)[number];
+
 export const correctionStatuses = [
   "PENDING",
   "APPROVED",

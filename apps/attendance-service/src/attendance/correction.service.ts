@@ -13,11 +13,13 @@ import type { Correction } from "@wfh/contracts/generated/attendance/v1/Correcti
 import type { ListCorrectionsRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListCorrectionsRequest";
 import type { ReviewCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/ReviewCorrectionRequest";
 import type { SubmitCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/SubmitCorrectionRequest";
+import { listPage } from "@wfh/runtime";
 import type { PoolConnection } from "mysql2/promise";
 import { attendanceConfig } from "../config";
 import { AttendanceRepository } from "../infrastructure/attendance.repository";
 import {
   CorrectionRepository,
+  correctionSortColumns,
   type CorrectionInput,
   type CorrectionRow,
 } from "../infrastructure/correction.repository";
@@ -300,8 +302,8 @@ export class CorrectionService {
     });
   }
 
-  async list(request: ListCorrectionsRequest__Output, metadata: Metadata) {
-    const { actor } = await this.peers.authenticate(metadata);
+  async list(request: ListCorrectionsRequest__Output, incoming: Metadata) {
+    const { actor, metadata } = await this.peers.authenticate(incoming);
     const employeeId = request.employeeId?.toLowerCase();
     if (employeeId !== undefined && !uuidPattern.test(employeeId))
       throw invalid("Invalid employee ID.");
@@ -323,39 +325,41 @@ export class CorrectionService {
     const filter = correctionStatuses.find(
       (value) => request.status === `CORRECTION_STATUS_${value}`,
     );
-    const page = request.pagination?.page ?? 1;
-    const pageSize =
-      request.pagination?.pageSize ?? attendanceConfig.defaultPageSize;
-    const offset = (page - 1) * pageSize;
+    const pagination = listPage(
+      request.pagination,
+      attendanceConfig,
+      correctionSortColumns,
+      "createdAt",
+    );
     if (
-      page < 1 ||
-      pageSize < 1 ||
-      pageSize > attendanceConfig.maxPageSize ||
-      !Number.isSafeInteger(offset) ||
-      request.pagination?.sortBy !== undefined ||
-      request.pagination?.sortOrder !== undefined ||
+      !pagination ||
       (request.status !== undefined &&
         request.status !== "CORRECTION_STATUS_UNSPECIFIED" &&
         !filter)
     ) {
       throw invalid("Invalid correction pagination or filters.");
     }
+    const employeeIds = await this.peers.matchingEmployees(
+      request.employeeSearch,
+      actor,
+      metadata,
+    );
     const { rows, totalItems } = await this.corrections.list({
       employeeId:
         actor.role === "ROLE_EMPLOYEE" ? actor.employeeId : employeeId,
+      employeeIds,
       dateFrom,
       dateTo,
       status: filter,
-      pageSize,
-      offset,
+      ...pagination,
     });
     return {
       corrections: rows.map(response),
       pageInfo: {
-        page,
-        pageSize,
+        page: pagination.page,
+        pageSize: pagination.pageSize,
         totalItems,
-        totalPages: Math.ceil(totalItems / pageSize),
+        totalPages: Math.ceil(totalItems / pagination.pageSize),
       },
     };
   }

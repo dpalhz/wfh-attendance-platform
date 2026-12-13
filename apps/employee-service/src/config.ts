@@ -1,3 +1,4 @@
+import { maxListPageSize } from "@wfh/contracts";
 import { loadConfig, readGrpcServiceConfig } from "@wfh/runtime";
 
 const config = loadConfig(__dirname);
@@ -14,7 +15,11 @@ export const employeeConfig = {
     "email_blind_index_key_env",
   ),
   defaultPageSize: config.positiveInteger("pagination", "default_page_size"),
-  maxPageSize: config.positiveInteger("pagination", "max_page_size"),
+  maxPageSize: config.positiveInteger(
+    "pagination",
+    "max_page_size",
+    maxListPageSize,
+  ),
   reconcileIntervalMs:
     config.positiveInteger(
       "provisioning",

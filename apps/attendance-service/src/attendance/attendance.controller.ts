@@ -1,4 +1,3 @@
-import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
 import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
@@ -19,35 +18,32 @@ export class AttendanceController {
   ) {}
 
   @GrpcMethod(serviceConfig.rpcServiceName, "RecordCheckpoint")
-  record(request: RecordCheckpointRequest__Output, metadata: Metadata) {
-    return this.attendance.record(request, metadata);
+  record(request: RecordCheckpointRequest__Output) {
+    return this.attendance.record(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ListAttendance")
-  list(request: ListAttendanceRequest__Output, metadata: Metadata) {
-    return this.attendance.list(request, metadata);
+  list(request: ListAttendanceRequest__Output) {
+    return this.attendance.list(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "GetDailyAttendanceCounts")
-  dailyCounts(
-    request: GetDailyAttendanceCountsRequest__Output,
-    metadata: Metadata,
-  ) {
-    return this.attendance.dailyCounts(request, metadata);
+  dailyCounts(request: GetDailyAttendanceCountsRequest__Output) {
+    return this.attendance.dailyCounts(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ResolveAttendancePhoto")
-  resolvePhoto(request: AttendancePhotoRequest__Output, metadata: Metadata) {
-    return this.attendance.resolvePhoto(request, metadata);
+  resolvePhoto(request: AttendancePhotoRequest__Output) {
+    return this.attendance.resolvePhoto(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "GetSchedule")
-  getSchedule(request: GetScheduleRequest__Output, metadata: Metadata) {
-    return this.schedule.get(request, metadata);
+  getSchedule(request: GetScheduleRequest__Output) {
+    return this.schedule.get(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "SetSchedule")
-  setSchedule(request: SetScheduleRequest__Output, metadata: Metadata) {
-    return this.schedule.set(request, metadata);
+  setSchedule(request: SetScheduleRequest__Output) {
+    return this.schedule.set(request);
   }
 }

@@ -22,8 +22,7 @@ function endpoint(key: string): string {
 }
 
 export const storageConfig = {
-  authTarget: config.required("grpc_clients", "auth"),
-  authTimeoutMs: config.positiveInteger("grpc_clients", "timeout_ms"),
+  rpcTimeoutMs: config.positiveInteger("grpc_clients", "timeout_ms"),
   attendanceTarget: config.required("grpc_clients", "attendance"),
   internalEndpoint: endpoint("internal_endpoint"),
   browserEndpoint: endpoint("browser_endpoint"),

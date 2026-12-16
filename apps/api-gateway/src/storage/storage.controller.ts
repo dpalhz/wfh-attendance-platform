@@ -9,10 +9,8 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
 } from "@nestjs/common";
 import { filePurposes } from "@wfh/contracts";
-import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
 import { StorageClient } from "./storage-client";
 import { PresignUploadDto } from "./storage.dto";
@@ -24,25 +22,19 @@ export class StorageController {
   @Post("presign-upload")
   @Header("Cache-Control", "no-store")
   @Permissions("files.upload")
-  presignUpload(
-    @Body() dto: PresignUploadDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return this.storage.presignUpload(
-      { ...dto, purpose: `FILE_PURPOSE_${dto.purpose}` },
-      request,
-    );
+  presignUpload(@Body() dto: PresignUploadDto) {
+    return this.storage.presignUpload({
+      ...dto,
+      purpose: `FILE_PURPOSE_${dto.purpose}`,
+    });
   }
 
   @Post(":id/confirm")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
   @Permissions("files.upload")
-  async confirm(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    const file = await this.storage.confirmUpload(id, request);
+  async confirm(@Param("id", ParseUUIDPipe) id: string) {
+    const file = await this.storage.confirmUpload(id);
     const purpose = filePurposes.find(
       (value) => file.purpose === `FILE_PURPOSE_${value}`,
     );
@@ -67,10 +59,7 @@ export class StorageController {
   @Get(":id/presign-download")
   @Header("Cache-Control", "no-store")
   @Permissions("files.read")
-  presignDownload(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return this.storage.presignDownload(id, request);
+  presignDownload(@Param("id", ParseUUIDPipe) id: string) {
+    return this.storage.presignDownload(id);
   }
 }

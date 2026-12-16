@@ -1,16 +1,33 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { requestIdHeader, requestIdPattern } from "@wfh/contracts";
+import {
+  configureLogging,
+  correlationFields,
+  type RequestContext,
+} from "@wfh/runtime";
 import pinoHttp from "pino-http";
 
 export function getRequestId(request: IncomingMessage): string {
   return typeof request.id === "string" ? request.id : randomUUID();
 }
 
+const contexts = new WeakMap<IncomingMessage, RequestContext>();
+
+export function rememberRequestContext(
+  request: IncomingMessage,
+  context: RequestContext,
+) {
+  contexts.set(request, context);
+}
+
+function requestFields(request: IncomingMessage) {
+  return { requestId: request.id, ...correlationFields(contexts.get(request)) };
+}
+
 export function requestLogging(name: string, level: string) {
   return pinoHttp({
-    name,
-    level,
+    logger: configureLogging(name, level),
     genReqId(request, response) {
       const supplied = request.headers[requestIdHeader];
       const requestId =
@@ -21,9 +38,13 @@ export function requestLogging(name: string, level: string) {
       return requestId;
     },
     wrapSerializers: false,
+    customAttributeKeys: { responseTime: "durationMs" },
     serializers: {
       req(request: IncomingMessage) {
-        return { id: request.id, method: request.method };
+        return {
+          method: request.method,
+          path: request.url?.split("?")[0],
+        };
       },
       res(response: ServerResponse) {
         return { statusCode: response.statusCode };
@@ -32,27 +53,19 @@ export function requestLogging(name: string, level: string) {
         return { type: "Error" };
       },
     },
-    redact: {
-      remove: true,
-      paths: [
-        "req.headers.authorization",
-        "req.headers.cookie",
-        'res.headers["set-cookie"]',
-        "req.body",
-        "res.body",
-        "password",
-        "currentPassword",
-        "newPassword",
-        "passwordHash",
-        "temporaryPassword",
-        "accessToken",
-        "refreshToken",
-        "email",
-        "fullName",
-        "employeeNumber",
-        "uploadUrl",
-        "downloadUrl",
-      ],
-    },
+    customSuccessObject: (request, _response, value: object) => ({
+      event: "http.request",
+      ...value,
+      ...requestFields(request),
+    }),
+    customErrorObject: (request, _response, _error, value: object) => ({
+      event: "http.request",
+      ...value,
+      ...requestFields(request),
+    }),
+    customSuccessMessage: (request, response) =>
+      `${request.method} ${request.url?.split("?")[0]} ${response.statusCode}`,
+    customErrorMessage: (request, response) =>
+      `${request.method} ${request.url?.split("?")[0]} ${response.statusCode}`,
   });
 }

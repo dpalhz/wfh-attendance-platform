@@ -19,10 +19,12 @@
     "@grpc/proto-loader": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/microservices": "catalog:",
     "@wfh/contracts": "workspace:*",
     "ini": "^5.0.0",
     "mysql2": "catalog:",
+    "pino": "^10.0.0",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },

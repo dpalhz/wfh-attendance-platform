@@ -1,9 +1,8 @@
-import { Metadata, type CallOptions } from "@grpc/grpc-js";
+import type { Metadata, CallOptions } from "@grpc/grpc-js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
 import {
   grpcServices,
-  requestIdHeader,
   serviceNames,
   type HealthRequest,
   type HealthResponse,
@@ -34,9 +33,7 @@ export class HealthService {
     this.clients = { auth, employee, attendance, storage };
   }
 
-  async checkReadiness(requestId: string, service?: ServiceName) {
-    const metadata = new Metadata();
-    metadata.set(requestIdHeader, requestId);
+  async checkReadiness(service?: ServiceName) {
     const services = service ? [service] : serviceNames;
 
     return Promise.all(
@@ -45,7 +42,7 @@ export class HealthService {
           grpcServices[name].service,
         );
 
-        return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+        return callGrpc(gatewayConfig.grpcTimeoutMs, (options, metadata) =>
           client.checkHealth({}, metadata, options),
         );
       }),

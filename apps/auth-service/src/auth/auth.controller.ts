@@ -1,7 +1,5 @@
-import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
-import { requestIdHeader } from "@wfh/contracts";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { CancelEmployeeProvisioningRequest__Output } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
 import type { CheckEmployeeEmailRequest__Output } from "@wfh/contracts/generated/auth/v1/CheckEmployeeEmailRequest";
@@ -23,8 +21,8 @@ export class AuthController {
   ) {}
 
   @GrpcMethod(serviceConfig.rpcServiceName, "Login")
-  login(request: LoginRequest__Output, metadata: Metadata) {
-    return this.auth.login(request, metadata.get(requestIdHeader)[0]);
+  login(request: LoginRequest__Output) {
+    return this.auth.login(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "Refresh")
@@ -50,45 +48,34 @@ export class AuthController {
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ProvisionEmployeeAccount")
-  provisionEmployeeAccount(
-    request: ProvisionEmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    return this.employeeAccounts.provision(request, metadata);
+  provisionEmployeeAccount(request: ProvisionEmployeeAccountRequest__Output) {
+    return this.employeeAccounts.provision(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "CancelEmployeeProvisioning")
   async cancelEmployeeProvisioning(
     request: CancelEmployeeProvisioningRequest__Output,
-    metadata: Metadata,
   ) {
-    await this.employeeAccounts.cancel(request, metadata);
+    await this.employeeAccounts.cancel(request);
     return {};
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "DeactivateEmployeeAccount")
-  async deactivateEmployeeAccount(
-    request: EmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    await this.employeeAccounts.deactivate(request, metadata);
+  async deactivateEmployeeAccount(request: EmployeeAccountRequest__Output) {
+    await this.employeeAccounts.deactivate(request);
     return {};
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ResetEmployeePassword")
-  resetEmployeePassword(
-    request: EmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    return this.employeeAccounts.resetPassword(request, metadata);
+  resetEmployeePassword(request: EmployeeAccountRequest__Output) {
+    return this.employeeAccounts.resetPassword(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "CheckEmployeeEmailAvailable")
   async checkEmployeeEmailAvailable(
     request: CheckEmployeeEmailRequest__Output,
-    metadata: Metadata,
   ) {
-    await this.employeeAccounts.checkEmailAvailable(request.email, metadata);
+    await this.employeeAccounts.checkEmailAvailable(request.email);
     return {};
   }
 }

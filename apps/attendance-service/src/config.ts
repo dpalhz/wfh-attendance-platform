@@ -27,7 +27,7 @@ export const attendanceConfig = {
     "max_page_size",
     maxListPageSize,
   ),
-  grpcTarget(service: "auth" | "employee" | "storage") {
+  grpcTarget(service: "employee" | "storage") {
     return config.required("grpc_clients", service);
   },
 };

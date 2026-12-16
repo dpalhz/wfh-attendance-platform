@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ClientsModule, Transport } from "@nestjs/microservices";
-import { grpcOptions } from "@wfh/contracts";
-import { provideMysqlDatabase } from "@wfh/runtime";
+import { grpcClientOptions, provideMysqlDatabase } from "@wfh/runtime";
 import { storageConfig } from "./config";
 import { HealthController } from "./health.controller";
 import { ObjectStorage } from "./infrastructure/object-storage";
@@ -14,17 +13,13 @@ import { StorageService } from "./storage/storage.service";
   imports: [
     ClientsModule.register([
       {
-        name: "auth",
-        transport: Transport.GRPC,
-        options: { ...grpcOptions("auth"), url: storageConfig.authTarget },
-      },
-      {
         name: "attendance",
         transport: Transport.GRPC,
-        options: {
-          ...grpcOptions("attendance"),
-          url: storageConfig.attendanceTarget,
-        },
+        options: grpcClientOptions(
+          "storage",
+          "attendance",
+          storageConfig.attendanceTarget,
+        ),
       },
     ]),
   ],

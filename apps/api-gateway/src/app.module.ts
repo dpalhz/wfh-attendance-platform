@@ -1,8 +1,9 @@
+import { grpcClientOptions } from "@wfh/runtime";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { ClientsModule, Transport } from "@nestjs/microservices";
 import { ThrottlerModule } from "@nestjs/throttler";
-import { grpcOptions, serviceNames } from "@wfh/contracts";
+import { serviceNames } from "@wfh/contracts";
 import { gatewayConfig } from "./config";
 import { AttendanceClient } from "./attendance/attendance-client";
 import { AttendanceController } from "./attendance/attendance.controller";
@@ -26,10 +27,11 @@ import { StorageController } from "./storage/storage.controller";
       serviceNames.map((service) => ({
         name: service,
         transport: Transport.GRPC,
-        options: {
-          ...grpcOptions(service),
-          url: gatewayConfig.grpcTarget(service),
-        },
+        options: grpcClientOptions(
+          "gateway",
+          service,
+          gatewayConfig.grpcTarget(service),
+        ),
       })),
     ),
   ],

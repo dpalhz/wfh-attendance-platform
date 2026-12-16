@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { status, type Metadata } from "@grpc/grpc-js";
+import { status } from "@grpc/grpc-js";
 import {
   Injectable,
   Logger,
@@ -10,6 +10,7 @@ import { filePurposes, uuidPattern } from "@wfh/contracts";
 import type { File } from "@wfh/contracts/generated/storage/v1/File";
 import type { PresignUploadRequest__Output } from "@wfh/contracts/generated/storage/v1/PresignUploadRequest";
 import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/attendance/v1/AttendancePhotoRequest";
+import { errorCode } from "@wfh/runtime";
 import { storageConfig } from "../config";
 import { ObjectStorage } from "../infrastructure/object-storage";
 import {
@@ -72,8 +73,8 @@ export class StorageService
     clearInterval(this.cleanupTimer);
   }
 
-  async presignUpload(input: PresignUploadRequest__Output, metadata: Metadata) {
-    const actor = await this.auth.requireEmployee(metadata);
+  async presignUpload(input: PresignUploadRequest__Output) {
+    const actor = this.auth.requireEmployee();
     const purpose = filePurposes.find(
       (value) => input.purpose === `FILE_PURPOSE_${value}`,
     );
@@ -115,9 +116,9 @@ export class StorageService
     return { fileId: id, ...signed };
   }
 
-  async confirmUpload(input: string, metadata: Metadata) {
+  async confirmUpload(input: string) {
     const id = fileId(input);
-    const actor = await this.auth.requireEmployee(metadata);
+    const actor = this.auth.requireEmployee();
     return this.repository.transaction(async (connection) => {
       const row = requireFile(
         await this.repository.findOwnedFile(id, actor.employeeId, connection),
@@ -136,18 +137,18 @@ export class StorageService
     });
   }
 
-  async getFile(input: string, metadata: Metadata) {
+  async getFile(input: string) {
     const id = fileId(input);
-    const actor = await this.auth.requireEmployee(metadata);
+    const actor = this.auth.requireEmployee();
     const row = requireFile(
       await this.repository.findOwnedFile(id, actor.employeeId),
     );
     return metadataResponse(row);
   }
 
-  async presignDownload(input: string, metadata: Metadata) {
+  async presignDownload(input: string) {
     const id = fileId(input);
-    const actor = await this.auth.requireEmployee(metadata);
+    const actor = this.auth.requireEmployee();
     const row = requireFile(
       await this.repository.findOwnedFile(id, actor.employeeId),
     );
@@ -160,14 +161,11 @@ export class StorageService
     return this.objects.presignDownload(row.objectKey, row.mimeType);
   }
 
-  async presignCorrectionEvidence(correctionId: string, metadata: Metadata) {
+  async presignCorrectionEvidence(correctionId: string) {
     if (!uuidPattern.test(correctionId)) {
       throw storageError(status.INVALID_ARGUMENT, "Invalid correction ID.");
     }
-    const association = await this.auth.correctionEvidence(
-      correctionId,
-      metadata,
-    );
+    const association = await this.auth.correctionEvidence(correctionId);
     const row = requireFile(
       await this.repository.findOwnedFile(
         association.fileId,
@@ -180,11 +178,8 @@ export class StorageService
     return this.objects.presignDownload(row.objectKey, row.mimeType);
   }
 
-  async presignAttendancePhoto(
-    input: AttendancePhotoRequest__Output,
-    metadata: Metadata,
-  ) {
-    const association = await this.auth.attendancePhoto(input, metadata);
+  async presignAttendancePhoto(input: AttendancePhotoRequest__Output) {
+    const association = await this.auth.attendancePhoto(input);
     const row = requireFile(
       await this.repository.findOwnedFile(
         association.fileId,
@@ -224,12 +219,19 @@ export class StorageService
               await this.repository.softDeletePending(connection, id);
             }
           });
-        } catch {
-          this.logger.warn("Pending upload cleanup will be retried.");
+        } catch (error) {
+          this.logger.warn({
+            event: "storage.cleanup.deferred",
+            fileId: id,
+            code: errorCode(error),
+          });
         }
       }
-    } catch {
-      this.logger.warn("Could not load expired pending uploads.");
+    } catch (error) {
+      this.logger.warn({
+        event: "storage.cleanup.read_failed",
+        code: errorCode(error),
+      });
     } finally {
       this.cleaning = false;
     }

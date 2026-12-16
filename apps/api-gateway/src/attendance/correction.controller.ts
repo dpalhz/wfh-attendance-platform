@@ -80,7 +80,6 @@ export class CorrectionController {
   async submit(
     @Body() body: SubmitCorrectionDto,
     @Headers("idempotency-key") key: unknown,
-    @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
     const id = key === undefined ? randomUUID() : key;
@@ -89,25 +88,22 @@ export class CorrectionController {
     const operationId = id.toLowerCase();
     response.setHeader("Idempotency-Key", operationId);
     return correctionResponse(
-      await this.attendance.submitCorrection({ ...body, operationId }, request),
+      await this.attendance.submitCorrection({ ...body, operationId }),
     );
   }
 
   @Get("me")
   @Header("Cache-Control", "no-store")
   @Permissions("correction.read.self")
-  me(@Query() query: ListCorrectionsDto, @Req() request: AuthenticatedRequest) {
-    return this.list(query, request);
+  me(@Query() query: ListCorrectionsDto) {
+    return this.list(query);
   }
 
   @Get()
   @Header("Cache-Control", "no-store")
   @Permissions("correction.read.all")
-  all(
-    @Query() query: AdminListCorrectionsDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return this.list(query, request, query);
+  all(@Query() query: AdminListCorrectionsDto) {
+    return this.list(query, query);
   }
 
   @Post(":id/approve")
@@ -175,29 +171,22 @@ export class CorrectionController {
   @Get(":id/evidence")
   @Header("Cache-Control", "no-store")
   @Permissions("files.read")
-  evidence(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return this.storage.presignCorrectionEvidence(id, request);
+  evidence(@Param("id", ParseUUIDPipe) id: string) {
+    return this.storage.presignCorrectionEvidence(id);
   }
 
   private async list(
     query: ListCorrectionsDto,
-    request: AuthenticatedRequest,
     filters?: Pick<AdminListCorrectionsDto, "employeeId" | "search">,
   ) {
-    const result = await this.attendance.listCorrections(
-      {
-        pagination: rpcPagination(query),
-        dateFrom: query.dateFrom,
-        dateTo: query.dateTo,
-        status: query.status ? `CORRECTION_STATUS_${query.status}` : undefined,
-        employeeId: filters?.employeeId,
-        employeeSearch: filters?.search,
-      },
-      request,
-    );
+    const result = await this.attendance.listCorrections({
+      pagination: rpcPagination(query),
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      status: query.status ? `CORRECTION_STATUS_${query.status}` : undefined,
+      employeeId: filters?.employeeId,
+      employeeSearch: filters?.search,
+    });
     if (!result.pageInfo) throw new BadGatewayException();
     return {
       data: result.corrections.map(correctionResponse),
@@ -221,15 +210,12 @@ export class CorrectionController {
       throw new BadRequestException();
     response.setHeader("Idempotency-Key", idempotencyKey);
     return correctionResponse(
-      await this.attendance.reviewCorrection(
-        {
-          correctionId: id,
-          action,
-          reason,
-          idempotencyKey,
-        },
-        request,
-      ),
+      await this.attendance.reviewCorrection({
+        correctionId: id,
+        action,
+        reason,
+        idempotencyKey,
+      }),
     );
   }
 }

@@ -12,8 +12,6 @@ export {
   type Punctuality,
 } from "./attendance";
 export {
-  authorizationHeader,
-  employeeAuthRpcKeyHeader,
   refreshTokenPattern,
   requestIdPattern,
   usernamePattern,

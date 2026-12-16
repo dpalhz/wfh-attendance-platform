@@ -21,6 +21,48 @@ The protobuf definitions are in [packages/contracts/proto](packages/contracts/pr
 
 See [Database structure](#database-structure) for table ownership, column types, and relationships.
 
+### Authentication and request context
+
+The gateway is the only entry point for external requests. For each protected request it validates the access token and session with Auth Service once. It then signs a short-lived internal identity and sends it to the services in gRPC metadata. The services verify that identity locally and make no further session RPCs.
+
+```mermaid
+sequenceDiagram
+    participant Web
+    participant Gateway as API Gateway
+    participant Auth
+    participant Attendance
+    participant Employee
+    Web->>Gateway: Bearer access token, optional traceparent
+    Gateway->>Auth: ValidateSession (once per request)
+    Auth-->>Gateway: user, role, session
+    Gateway->>Attendance: x-wfh-identity, traceparent, deadline
+    Attendance->>Employee: same identity, new span, remaining deadline
+    Employee-->>Attendance: response
+    Attendance-->>Gateway: response
+    Gateway-->>Web: response, X-Request-Id
+```
+
+- **Identity.** The internal identity is an RS256 JWT with issuer `wfh-api-gateway`, type `wfh-identity+jwt`, the services as its audience, and a 30-second lifetime. It carries the user ID, employee ID, role, and session. Each service checks the signature, issuer, audience, type, and expiry and allows 5 seconds of clock difference. The gateway builds outgoing metadata itself, so identity headers sent by a client never reach a service.
+- **Service authentication.** gRPC connections use mutual TLS. Each process has its own certificate, and every service checks which caller may use each method, as defined in [grpc-transport.ts](packages/runtime/src/grpc-transport.ts). A valid user identity from a caller without permission for that method is rejected.
+- **Authorization.** Services still enforce roles, resource ownership, and business rules with the verified identity, for example an employee can read only their own record.
+- **Deadline and cancellation.** The gateway sets a 10-second deadline per request (`[http] request_timeout_ms`). Each RPC uses the shorter of its own timeout and the time left on the request. A client disconnect or an expired deadline aborts the request's signal, which cancels active gRPC calls. Services stop work at their next database statement. Cancellation does not roll back a committed transaction.
+- **Recovery.** Compensation and reconciliation run in their own context with a separate timeout (`[provisioning] recovery_timeout_ms`), so a cancelled request still cleans up. They keep the original request ID for logs.
+
+The shared implementation is in [packages/runtime](packages/runtime/src): `request-context.ts` for the request context and `internal-identity.ts` for identities.
+
+### Logs
+
+Every process writes one JSON line per event to standard output. Each line carries `service`, `requestId`, `traceId`, `spanId`, and `parentSpanId`, so you can follow one request through every service by its `requestId` or `traceId`.
+
+| `event`                             | Written when                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `http.request`                      | The gateway answers a request: method, path, status, and duration                 |
+| `rpc.server`                        | A service finishes an incoming RPC: method, caller, user ID, status, and duration |
+| `rpc.client`                        | A process finishes an outgoing RPC: method, status, and duration                  |
+| `http.*`, `employee.*`, `storage.*` | Cancellations, timeouts, compensation, and reconciliation                         |
+
+RPC lines include the request and response bodies. Passwords, tokens, usernames (login also accepts an email), emails, names, employee numbers, search text, free-text reasons, and signed URLs are replaced with `[redacted]`, and long values are shortened. Set `rpc_payloads = false` under `[logging]` in an app's `config.ini` to omit bodies, and change `level` there to adjust verbosity. Successful health checks are logged at `debug`. For readable output in a terminal, pipe the backend through `pnpm dlx pino-pretty`.
+
 ## Local setup
 
 Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later. Install pnpm 10.22.0, Docker with Compose v2, and OpenSSL. Run the commands from the repository root in Bash or Zsh. The default ports are 5173 for the web app, 3000 for the API, 3306 for MySQL, 9000 for MinIO, and 50051–50054 for gRPC.
@@ -38,6 +80,7 @@ pnpm install --frozen-lockfile
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
       -out .secrets/auth-jwt.pem
   fi
+  bash infra/grpc/generate-local-credentials.sh .secrets/grpc
 
   if [ ! -f .env ]; then
     set -C
@@ -55,13 +98,15 @@ pnpm install --frozen-lockfile
 )
 ```
 
-The script uses [.env.example](.env.example) and preserves any existing `.env` and JWT key. Keep `.env` and `.secrets/` local.
+The script uses [.env.example](.env.example) and preserves any existing `.env`, JWT key, and gRPC credentials. [generate-local-credentials.sh](infra/grpc/generate-local-credentials.sh) creates a local CA, one mTLS certificate per process, and the key pair that signs internal identities. The local certificates expire after 30 days. To renew them, delete `.secrets/grpc` and run the script again. Keep `.env` and `.secrets/` local.
 
 | Setting                                                           | Purpose                                                              |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_APP_PASSWORD`                       | MySQL credentials for migrations and application access              |
 | `AUTH_JWT_PRIVATE_KEY_FILE`                                       | RSA private key path. Step 4 supplies the local default.             |
-| `EMPLOYEE_AUTH_RPC_SECRET_KEY`                                    | Authorizes internal calls between Auth and Employee                  |
+| `INTERNAL_GRPC_TLS_DIR`                                           | Directory with the CA and each process's mTLS certificate and key    |
+| `INTERNAL_IDENTITY_PRIVATE_KEY_FILE`                              | Key the gateway uses to sign internal identities. Gateway only.      |
+| `INTERNAL_IDENTITY_PUBLIC_KEY_FILE`                               | Key the gRPC services use to verify internal identities              |
 | `EMPLOYEE_EMAIL_ENCRYPTION_KEY`, `EMPLOYEE_EMAIL_BLIND_INDEX_KEY` | Separate keys for email encryption and exact-match lookup            |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`                          | Local MinIO operator credentials                                     |
 | `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY`                  | Storage Service credentials for the private bucket                   |
@@ -127,8 +172,13 @@ set +a
 export MYSQL_HOST=127.0.0.1
 export MYSQL_PORT="${MYSQL_HOST_PORT:-3306}"
 export AUTH_JWT_PRIVATE_KEY_FILE="${AUTH_JWT_PRIVATE_KEY_FILE:-$PWD/.secrets/auth-jwt.pem}"
+export INTERNAL_GRPC_TLS_DIR="${INTERNAL_GRPC_TLS_DIR:-$PWD/.secrets/grpc}"
+export INTERNAL_IDENTITY_PRIVATE_KEY_FILE="${INTERNAL_IDENTITY_PRIVATE_KEY_FILE:-$PWD/.secrets/grpc/identity-signing.key}"
+export INTERNAL_IDENTITY_PUBLIC_KEY_FILE="${INTERNAL_IDENTITY_PUBLIC_KEY_FILE:-$PWD/.secrets/grpc/identity-signing.pub}"
 pnpm start:backend
 ```
+
+Locally one shell starts every process, so each receives both identity keys. Only the gateway reads the private key. In a deployment, give the private key to the gateway alone.
 
 In the second terminal, start the web app.
 
@@ -369,11 +419,12 @@ pnpm build
 pnpm lint
 pnpm typecheck
 pnpm format:check
+pnpm test
 curl -fsS http://127.0.0.1:3000/health/ready
 ```
 
 Follow the walkthrough to verify the application. To check role restrictions, open the dashboard while signed in as an employee and confirm it redirects to the attendance page. The readiness endpoint checks each gRPC service. The demo exercises MySQL and MinIO through sign-in, upload, and attendance recording.
 
-- DX-18 was skipped. Verification in this repository consists of the build, lint, type, and formatting checks above and the manual walkthrough.
+- DX-18 was skipped. `pnpm test` runs the tests in [verification](verification): one session check per request, identity propagation, rejected identities, mTLS caller rules, cancellation and deadlines, Auth Service outages, ownership, and Employee provisioning recovery. The Employee tests use an in-memory repository and Auth peer, and the other tests use stub services, so neither exercises MySQL or MinIO. Use the walkthrough for an end-to-end check.
 - The global schedule uses the Asia/Jakarta calendar and supports work hours within a single day. The attendance rate defaults to Monday–Friday and includes dates through today. Charts include weekend attendance. Historical reporting uses the employee’s creation date when an activation timestamp is unavailable.
 - Account creation and deactivation span Auth and Employee. Retries and reconciliation recover interrupted operations between the two services.

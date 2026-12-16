@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { status, type Metadata } from "@grpc/grpc-js";
+import { status } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import {
   attendanceStatuses,
@@ -12,7 +12,11 @@ import type { AttendancePhotoRequest__Output } from "@wfh/contracts/generated/at
 import type { GetDailyAttendanceCountsRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
 import type { ListAttendanceRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListAttendanceRequest";
 import type { RecordCheckpointRequest__Output } from "@wfh/contracts/generated/attendance/v1/RecordCheckpointRequest";
-import { isMonthDateRange, listPage } from "@wfh/runtime";
+import {
+  isMonthDateRange,
+  listPage,
+  requireRequestIdentity,
+} from "@wfh/runtime";
 import { attendanceConfig } from "../config";
 import {
   AttendanceRepository,
@@ -56,12 +60,9 @@ export class AttendanceService {
     private readonly peers: AttendancePeers,
   ) {}
 
-  async record(
-    request: RecordCheckpointRequest__Output,
-    incoming: Metadata,
-  ): Promise<Attendance> {
+  async record(request: RecordCheckpointRequest__Output): Promise<Attendance> {
     const capturedAt = new Date();
-    const { actor, metadata } = await this.peers.authenticate(incoming);
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_EMPLOYEE") {
       throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
     }
@@ -91,8 +92,8 @@ export class AttendanceService {
     if (existing) return replay(existing, checkpoint);
 
     const [eligibility, photo] = await Promise.all([
-      this.peers.eligibility(actor.employeeId, metadata),
-      this.peers.evidence(checkpoint.fileId, metadata),
+      this.peers.eligibility(actor.employeeId),
+      this.peers.evidence(checkpoint.fileId),
     ]);
     if (!eligibility.active) {
       throw attendanceError(status.PERMISSION_DENIED, "Employee is inactive.");
@@ -139,8 +140,8 @@ export class AttendanceService {
     }
   }
 
-  async list(request: ListAttendanceRequest__Output, incoming: Metadata) {
-    const { actor, metadata } = await this.peers.authenticate(incoming);
+  async list(request: ListAttendanceRequest__Output) {
+    const actor = requireRequestIdentity();
     const requestedEmployeeId = request.employeeId?.toLowerCase();
     if (
       requestedEmployeeId !== undefined &&
@@ -196,7 +197,6 @@ export class AttendanceService {
     const employeeIds = await this.peers.matchingEmployees(
       request.employeeSearch,
       actor,
-      metadata,
     );
     const { rows, totalItems } = await this.repository.list({
       employeeId:
@@ -219,11 +219,8 @@ export class AttendanceService {
     };
   }
 
-  async dailyCounts(
-    request: GetDailyAttendanceCountsRequest__Output,
-    metadata: Metadata,
-  ) {
-    const { actor } = await this.peers.authenticate(metadata);
+  async dailyCounts(request: GetDailyAttendanceCountsRequest__Output) {
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_ADMIN") {
       throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
     }
@@ -259,11 +256,8 @@ export class AttendanceService {
     };
   }
 
-  async resolvePhoto(
-    request: AttendancePhotoRequest__Output,
-    metadata: Metadata,
-  ) {
-    const { actor } = await this.peers.authenticate(metadata);
+  async resolvePhoto(request: AttendancePhotoRequest__Output) {
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_ADMIN") {
       throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
     }

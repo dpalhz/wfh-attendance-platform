@@ -1,10 +1,6 @@
 export { loadConfig } from "./config";
 export { calendarInZone, isCalendarDate, isMonthDateRange } from "./calendar";
 export {
-  requireEmployeeAuthKey,
-  setEmployeeAuthKey,
-} from "./employee-auth-key";
-export {
   healthResponse,
   readGrpcServiceConfig,
   startGrpcService,
@@ -15,11 +11,32 @@ export {
   type MysqlExecutor,
 } from "./mysql";
 export { listPage } from "./pagination";
+export { configureRpcLogging, loggablePayload } from "./rpc-logging";
+export {
+  configureLogging,
+  correlationFields,
+  createLogger,
+  errorCode,
+  logger,
+  StructuredNestLogger,
+} from "./logging";
+export { grpcClientOptions } from "./grpc-transport";
+export {
+  issueInternalIdentity,
+  loadIdentitySigningKey,
+} from "./internal-identity";
 export {
   callGrpc,
+  createRequestContext,
   RequestCancelledError,
+  requestContext,
   requestSignal,
+  remainingRequestTime,
+  requireRequestIdentity,
+  setRequestIdentity,
   throwIfRequestCancelled,
-  withRequestCancellation,
-  withoutRequestCancellation,
-} from "./request-cancellation";
+  withRequestContext,
+  withRecoveryContext,
+  type RequestContext,
+  type RequestIdentity,
+} from "./request-context";

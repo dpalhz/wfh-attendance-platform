@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { verify } from "@node-rs/argon2";
 import { refreshTokenPattern, usernamePattern } from "@wfh/contracts";
 import { isEmail } from "class-validator";
+import { requireRequestIdentity } from "@wfh/runtime";
 import type { ChangePasswordRequest__Output } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { Identity } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { LoginRequest__Output } from "@wfh/contracts/generated/auth/v1/LoginRequest";
@@ -64,10 +65,7 @@ export class AuthService {
     private readonly employeeEmail: EmployeeEmailLookup,
   ) {}
 
-  async login(
-    request: LoginRequest__Output,
-    requestId: unknown,
-  ): Promise<Session> {
+  async login(request: LoginRequest__Output): Promise<Session> {
     const identifier = request.username.trim();
     const email = identifier.toLowerCase();
     if (
@@ -78,7 +76,7 @@ export class AuthService {
       throw invalidAuthRequest();
     }
 
-    const candidate = await this.findLoginUser(identifier, email, requestId);
+    const candidate = await this.findLoginUser(identifier, email);
     const passwordHash =
       candidate?.passwordHash ?? (await this.unknownUserHash());
     const matches = await passwordMatches(request.password, passwordHash);
@@ -113,11 +111,7 @@ export class AuthService {
     });
   }
 
-  private async findLoginUser(
-    identifier: string,
-    email: string,
-    requestId: unknown,
-  ) {
+  private async findLoginUser(identifier: string, email: string) {
     if (usernamePattern.test(identifier)) {
       const user = await this.repository.findUserByUsername(identifier);
       if (user) return user;
@@ -128,10 +122,7 @@ export class AuthService {
     }
     if (!isEmail(email)) return null;
 
-    const employeeId = await this.employeeEmail.findEmployeeId(
-      email,
-      requestId,
-    );
+    const employeeId = await this.employeeEmail.findEmployeeId(email);
     return employeeId ? this.repository.findEmployeeUser(employeeId) : null;
   }
 
@@ -186,7 +177,11 @@ export class AuthService {
 
   async validateSession(accessToken: string): Promise<Identity> {
     const claims = this.tokens.verify(accessToken);
-    return toIdentity(await this.requireSession(claims));
+    return {
+      ...toIdentity(await this.requireSession(claims)),
+      sessionId: claims.sid,
+      sessionVersion: claims.sv,
+    };
   }
 
   async changePassword(request: ChangePasswordRequest__Output): Promise<void> {
@@ -198,7 +193,13 @@ export class AuthService {
       throw invalidAuthRequest();
     }
 
-    const claims = this.tokens.verify(request.accessToken);
+    const actor = requireRequestIdentity();
+    if (!actor.sessionId || !actor.sessionVersion) throw unauthenticated();
+    const claims = {
+      sub: actor.userId,
+      sid: actor.sessionId,
+      sv: actor.sessionVersion,
+    };
     const candidate = await this.requireSession(claims);
     if (
       !(await passwordMatches(request.currentPassword, candidate.passwordHash))

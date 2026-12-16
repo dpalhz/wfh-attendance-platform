@@ -73,7 +73,6 @@ export class EmployeeController {
   async create(
     @Body() dto: CreateEmployeeDto,
     @Headers("idempotency-key") suppliedKey: string | undefined,
-    @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
     const operationId = suppliedKey ?? randomUUID();
@@ -82,10 +81,7 @@ export class EmployeeController {
     }
     response.setHeader("Idempotency-Key", operationId.toLowerCase());
     response.setHeader("Cache-Control", "no-store");
-    const result = await this.employees.create(
-      { ...dto, operationId },
-      request,
-    );
+    const result = await this.employees.create({ ...dto, operationId });
     return {
       employee: employeeResponse(result.employee),
       credentials: credentialsResponse(result.credentials),
@@ -95,18 +91,12 @@ export class EmployeeController {
   @Get()
   @Header("Cache-Control", "no-store")
   @Permissions("employee.read")
-  async list(
-    @Query() query: ListEmployeesDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    const result = await this.employees.list(
-      {
-        pagination: rpcPagination(query),
-        status: query.status ? `EMPLOYEE_STATUS_${query.status}` : undefined,
-        search: query.search,
-      },
-      request,
-    );
+  async list(@Query() query: ListEmployeesDto) {
+    const result = await this.employees.list({
+      pagination: rpcPagination(query),
+      status: query.status ? `EMPLOYEE_STATUS_${query.status}` : undefined,
+      search: query.search,
+    });
     if (!result.pageInfo) {
       throw new BadGatewayException();
     }
@@ -123,16 +113,13 @@ export class EmployeeController {
     if (!employeeId) {
       throw new ForbiddenException();
     }
-    return employeeResponse(await this.employees.get(employeeId, request));
+    return employeeResponse(await this.employees.get(employeeId));
   }
 
   @Get(":id")
   @Permissions("employee.read")
-  async get(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return employeeResponse(await this.employees.get(id, request));
+  async get(@Param("id", ParseUUIDPipe) id: string) {
+    return employeeResponse(await this.employees.get(id));
   }
 
   @Patch(":id")
@@ -140,31 +127,24 @@ export class EmployeeController {
   async update(
     @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: UpdateEmployeeDto,
-    @Req() request: AuthenticatedRequest,
   ) {
     return employeeResponse(
-      await this.employees.update({ ...dto, employeeId: id }, request),
+      await this.employees.update({ ...dto, employeeId: id }),
     );
   }
 
   @Patch(":id/reset-password")
   @Header("Cache-Control", "no-store")
   @Permissions("employee.reset")
-  async resetPassword(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    const credentials = await this.employees.resetPassword(id, request);
+  async resetPassword(@Param("id", ParseUUIDPipe) id: string) {
+    const credentials = await this.employees.resetPassword(id);
     return { credentials: credentialsResponse(credentials) };
   }
 
   @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
   @Permissions("employee.delete")
-  async deactivate(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    await this.employees.deactivate(id, request);
+  async deactivate(@Param("id", ParseUUIDPipe) id: string) {
+    await this.employees.deactivate(id);
   }
 }

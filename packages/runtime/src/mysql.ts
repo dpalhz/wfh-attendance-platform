@@ -7,7 +7,7 @@ import {
   type QueryResult,
 } from "mysql2/promise";
 import { loadConfig } from "./config";
-import { throwIfRequestCancelled } from "./request-cancellation";
+import { throwIfRequestCancelled } from "./request-context";
 
 type SqlValues = Parameters<PoolConnection["execute"]>[1];
 

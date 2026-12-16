@@ -17,6 +17,7 @@ e2e/
 *.spec.*
 *.e2e.*
 *.e2e-spec.*
+!/verification/*.test.cjs
 
 # Local environment and documents
 .env

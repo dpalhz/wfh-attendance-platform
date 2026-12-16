@@ -1,4 +1,4 @@
-import { status, type Metadata } from "@grpc/grpc-js";
+import { status } from "@grpc/grpc-js";
 import {
   Injectable,
   Logger,
@@ -19,8 +19,9 @@ import {
   calendarInZone,
   isMonthDateRange,
   listPage,
-  requireEmployeeAuthKey,
-  withoutRequestCancellation,
+  errorCode,
+  requireRequestIdentity,
+  withRecoveryContext,
 } from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { employeeConfig } from "../config";
@@ -33,8 +34,6 @@ import {
 import { AuthPeer } from "./auth-peer";
 import { EmployeeEmail } from "./employee-email";
 import { employeeError } from "./employee-errors";
-
-type Authorization = Awaited<ReturnType<AuthPeer["actor"]>>;
 
 function resourceId(id: string): string {
   if (!uuidPattern.test(id)) {
@@ -86,10 +85,7 @@ export class EmployeeService
   ) {}
 
   onApplicationBootstrap() {
-    if (
-      process.env.EMPLOYEE_AUTH_RPC_SECRET_KEY &&
-      process.env[employeeConfig.dbPasswordEnv]
-    ) {
+    if (process.env[employeeConfig.dbPasswordEnv]) {
       this.timer = setInterval(
         () => void this.reconcile(),
         employeeConfig.reconcileIntervalMs,
@@ -101,9 +97,8 @@ export class EmployeeService
     clearInterval(this.timer);
   }
 
-  async create(request: CreateEmployeeRequest__Output, metadata: Metadata) {
-    const authorization = await this.auth.actor(metadata);
-    const actorId = this.admin(authorization);
+  async create(request: CreateEmployeeRequest__Output) {
+    const actorId = this.admin();
     const id = resourceId(request.operationId);
     const email = this.validEmail(request.email);
     const input = {
@@ -112,7 +107,7 @@ export class EmployeeService
       emailEncrypted: this.email.encrypt(id, email),
       emailBlindIndex: this.email.searchIndex(email),
     };
-    await this.auth.checkEmailAvailable(email, authorization.requestId);
+    await this.auth.checkEmailAvailable(email);
     try {
       await this.repository.insertDraft(id, actorId, input);
     } catch (error) {
@@ -139,11 +134,7 @@ export class EmployeeService
         }
 
         provisioningStarted = true;
-        const credentials = await this.auth.provision(
-          id,
-          authorization.token,
-          authorization.requestId,
-        );
+        const credentials = await this.auth.provision(id);
         if (
           !credentials.userId ||
           !credentials.username ||
@@ -162,22 +153,36 @@ export class EmployeeService
       });
     } catch (error) {
       if (provisioningStarted) {
+        this.logger.warn({
+          event: "employee.provisioning.failed",
+          employeeId: id,
+          code: errorCode(error),
+        });
         try {
           // Auth may have committed before the caller disconnected.
-          await withoutRequestCancellation(() =>
-            this.cancelDraft(id, authorization.requestId),
+          await withRecoveryContext(employeeConfig.recoveryTimeoutMs, () =>
+            this.cancelDraft(id),
           );
-        } catch {
-          this.logger.warn("Employee provisioning cleanup will be retried.");
+          this.logger.log({
+            event: "employee.provisioning.compensated",
+            employeeId: id,
+          });
+        } catch (cleanup) {
+          this.logger.warn({
+            event: "employee.provisioning.compensation_deferred",
+            employeeId: id,
+            code: errorCode(cleanup),
+            message: "Reconciliation will retry the cleanup.",
+          });
         }
       }
       throw error;
     }
   }
 
-  async get(rawId: string, metadata: Metadata) {
+  async get(rawId: string) {
     const id = resourceId(rawId);
-    await this.requireRead(id, metadata);
+    this.requireRead(id);
     const row = await this.repository.findById(id);
     if (!row) {
       throw missing();
@@ -185,15 +190,14 @@ export class EmployeeService
     return this.toEmployee(row);
   }
 
-  async eligibility(rawId: string, metadata: Metadata) {
+  async eligibility(rawId: string) {
     const id = resourceId(rawId);
-    await this.requireRead(id, metadata);
+    this.requireRead(id);
     const row = await this.repository.findById(id);
     return { active: row?.status === "ACTIVE" };
   }
 
-  async resolveEmail(input: string, metadata: Metadata) {
-    requireEmployeeAuthKey(metadata);
+  async resolveEmail(input: string) {
     const email = this.validEmail(input);
     const row = await this.repository.findByEmailBlindIndex(
       this.email.searchIndex(email),
@@ -201,8 +205,8 @@ export class EmployeeService
     return { employeeId: row?.status === "ACTIVE" ? row.id : undefined };
   }
 
-  async list(request: ListEmployeesRequest__Output, metadata: Metadata) {
-    this.admin(await this.auth.actor(metadata));
+  async list(request: ListEmployeesRequest__Output) {
+    this.admin();
     const pagination = listPage(
       request.pagination,
       employeeConfig,
@@ -248,18 +252,15 @@ export class EmployeeService
     };
   }
 
-  async searchEmployeeIds(search: string, metadata: Metadata) {
-    this.admin(await this.auth.actor(metadata));
+  async searchEmployeeIds(search: string) {
+    this.admin();
     return this.repository.searchEmployeeIds(
       nonempty(search, maxListSearchLength),
     );
   }
 
-  async eligibilityWindows(
-    request: GetEligibilityWindowsRequest__Output,
-    metadata: Metadata,
-  ) {
-    this.admin(await this.auth.actor(metadata));
+  async eligibilityWindows(request: GetEligibilityWindowsRequest__Output) {
+    this.admin();
     const { dateFrom, dateTo, timezone } = request;
     let today: string;
     try {
@@ -284,8 +285,8 @@ export class EmployeeService
     return { windows };
   }
 
-  async identities(ids: string[], metadata: Metadata) {
-    this.admin(await this.auth.actor(metadata));
+  async identities(ids: string[]) {
+    this.admin();
     if (ids.length > maxListPageSize) {
       throw employeeError(status.INVALID_ARGUMENT, "Too many employee IDs.");
     }
@@ -297,9 +298,8 @@ export class EmployeeService
     };
   }
 
-  async update(request: UpdateEmployeeRequest__Output, metadata: Metadata) {
-    const authorization = await this.auth.actor(metadata);
-    const actorId = this.admin(authorization);
+  async update(request: UpdateEmployeeRequest__Output) {
+    const actorId = this.admin();
     const id = resourceId(request.employeeId);
     const { employeeNumber, fullName, email } = request;
     if (
@@ -328,10 +328,7 @@ export class EmployeeService
           emailValue !== undefined &&
           !emailIndex.equals(row.emailBlindIndex)
         ) {
-          await this.auth.checkEmailAvailable(
-            emailValue,
-            authorization.requestId,
-          );
+          await this.auth.checkEmailAvailable(emailValue);
         }
         const next = {
           employeeNumber:
@@ -357,9 +354,8 @@ export class EmployeeService
     }
   }
 
-  async deactivate(rawId: string, metadata: Metadata) {
-    const authorization = await this.auth.actor(metadata);
-    const actorId = this.admin(authorization);
+  async deactivate(rawId: string) {
+    const actorId = this.admin();
     const id = resourceId(rawId);
     await this.repository.transaction(async (connection) => {
       const row = await this.repository.lock(connection, id);
@@ -371,14 +367,23 @@ export class EmployeeService
       }
     });
     // Complete the deletion once the intent is committed.
-    await withoutRequestCancellation(() =>
-      this.finishDeletion(id, authorization.requestId),
-    );
+    try {
+      await withRecoveryContext(employeeConfig.recoveryTimeoutMs, () =>
+        this.finishDeletion(id),
+      );
+    } catch (error) {
+      this.logger.warn({
+        event: "employee.deletion.deferred",
+        employeeId: id,
+        code: errorCode(error),
+        message: "Reconciliation will finish the deletion.",
+      });
+      throw error;
+    }
   }
 
-  async resetPassword(rawId: string, metadata: Metadata) {
-    const authorization = await this.auth.actor(metadata);
-    this.admin(authorization);
+  async resetPassword(rawId: string) {
+    this.admin();
     const id = resourceId(rawId);
     return this.repository.transaction(async (connection) => {
       const row = await this.repository.lock(connection, id);
@@ -391,17 +396,13 @@ export class EmployeeService
         throw missing();
       }
       const email = this.email.decrypt(row.id, row.emailEncrypted);
-      const credentials = await this.auth.resetPassword(
-        id,
-        authorization.token,
-        authorization.requestId,
-      );
+      const credentials = await this.auth.resetPassword(id);
       return { ...credentials, email };
     });
   }
 
-  private async requireRead(employeeId: string, metadata: Metadata) {
-    const { actor } = await this.auth.actor(metadata);
+  private requireRead(employeeId: string) {
+    const actor = requireRequestIdentity();
     if (
       actor.role === "ROLE_ADMIN" ||
       (actor.role === "ROLE_EMPLOYEE" && actor.employeeId === employeeId)
@@ -411,7 +412,8 @@ export class EmployeeService
     throw employeeError(status.PERMISSION_DENIED, "Permission denied.");
   }
 
-  private admin({ actor }: Authorization): string {
+  private admin(): string {
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_ADMIN") {
       throw employeeError(status.PERMISSION_DENIED, "Permission denied.");
     }
@@ -444,21 +446,21 @@ export class EmployeeService
     };
   }
 
-  private cancelDraft(id: string, requestId?: string) {
+  private cancelDraft(id: string) {
     return this.repository.transaction(async (connection) => {
       const row = await this.repository.lock(connection, id);
       if (row && !row.deletedAt && row.lifecycleState === "PROVISIONING") {
-        await this.auth.cancel(id, requestId);
+        await this.auth.cancel(id);
         await this.repository.softDelete(connection, id, row.createdBy);
       }
     });
   }
 
-  private finishDeletion(id: string, requestId?: string) {
+  private finishDeletion(id: string) {
     return this.repository.transaction(async (connection) => {
       const row = await this.repository.lock(connection, id);
       if (row && !row.deletedAt && row.lifecycleState === "DELETING") {
-        await this.auth.deactivate(id, row.updatedBy, requestId);
+        await this.auth.deactivate(id, row.updatedBy);
         await this.repository.softDelete(connection, id, row.updatedBy);
       }
     });
@@ -470,27 +472,40 @@ export class EmployeeService
     }
     this.reconciling = true;
     try {
-      const operations = await this.repository.staleOperations(
-        employeeConfig.staleAfterSeconds,
-        employeeConfig.reconcileBatchSize,
+      const operations = await withRecoveryContext(
+        employeeConfig.recoveryTimeoutMs,
+        () =>
+          this.repository.staleOperations(
+            employeeConfig.staleAfterSeconds,
+            employeeConfig.reconcileBatchSize,
+          ),
       );
       for (const { id, lifecycleState } of operations) {
         try {
-          if (lifecycleState === "PROVISIONING") {
-            await this.cancelDraft(id);
-          } else {
-            await this.finishDeletion(id);
-          }
-        } catch {
-          this.logger.warn(
-            "Employee operation reconciliation will be retried.",
+          await withRecoveryContext(employeeConfig.recoveryTimeoutMs, () =>
+            lifecycleState === "PROVISIONING"
+              ? this.cancelDraft(id)
+              : this.finishDeletion(id),
           );
+          this.logger.log({
+            event: "employee.reconciliation.completed",
+            employeeId: id,
+            lifecycleState,
+          });
+        } catch (error) {
+          this.logger.warn({
+            event: "employee.reconciliation.deferred",
+            employeeId: id,
+            lifecycleState,
+            code: errorCode(error),
+          });
         }
       }
-    } catch {
-      this.logger.warn(
-        "Employee operation reconciliation could not read pending operations.",
-      );
+    } catch (error) {
+      this.logger.warn({
+        event: "employee.reconciliation.read_failed",
+        code: errorCode(error),
+      });
     } finally {
       this.reconciling = false;
     }

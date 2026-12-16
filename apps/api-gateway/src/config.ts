@@ -21,7 +21,13 @@ export const gatewayConfig = {
   serviceName: config.required("app", "service_name"),
   host: config.required("http", "host"),
   port: config.positiveInteger("http", "port", 65535),
+  requestTimeoutMs: config.positiveInteger(
+    "http",
+    "request_timeout_ms",
+    30_000,
+  ),
   logLevel: config.required("logging", "level"),
+  rpcPayloads: config.boolean("logging", "rpc_payloads"),
   webOrigin: config.required("auth", "web_origin"),
   refreshCookie: {
     name: cookieName,

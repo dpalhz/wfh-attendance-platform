@@ -96,18 +96,15 @@ export class AttendanceController {
   @Get("me")
   @Header("Cache-Control", "no-store")
   @Permissions("attendance.read.self")
-  me(@Query() query: ListAttendanceDto, @Req() request: AuthenticatedRequest) {
-    return this.list(query, request);
+  me(@Query() query: ListAttendanceDto) {
+    return this.list(query);
   }
 
   @Get()
   @Header("Cache-Control", "no-store")
   @Permissions("attendance.read.all")
-  all(
-    @Query() query: AdminListAttendanceDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    return this.list(query, request, query);
+  all(@Query() query: AdminListAttendanceDto) {
+    return this.list(query, query);
   }
 
   @Get(":id/photo")
@@ -116,12 +113,11 @@ export class AttendanceController {
   photo(
     @Param("id", ParseUUIDPipe) id: string,
     @Query() query: AttendancePhotoQueryDto,
-    @Req() request: AuthenticatedRequest,
   ) {
-    return this.storage.presignAttendancePhoto(
-      { attendanceId: id, type: `CHECKPOINT_TYPE_${query.type}` },
-      request,
-    );
+    return this.storage.presignAttendancePhoto({
+      attendanceId: id,
+      type: `CHECKPOINT_TYPE_${query.type}`,
+    });
   }
 
   private async record(
@@ -140,37 +136,34 @@ export class AttendanceController {
     }
     response.setHeader("Idempotency-Key", idempotencyKey);
     return attendanceResponse(
-      await this.attendance.record(
-        { type, fileId: dto.fileId, idempotencyKey },
-        request,
-      ),
+      await this.attendance.record({
+        type,
+        fileId: dto.fileId,
+        idempotencyKey,
+      }),
     );
   }
 
   private async list(
     query: ListAttendanceDto,
-    request: AuthenticatedRequest,
     filters?: AdminListAttendanceDto,
   ) {
-    const result = await this.attendance.list(
-      {
-        pagination: rpcPagination(query),
-        dateFrom: query.dateFrom,
-        dateTo: query.dateTo,
-        status: query.status ? `ATTENDANCE_STATUS_${query.status}` : undefined,
-        punctuality: query.punctuality
-          ? `PUNCTUALITY_${query.punctuality}`
-          : undefined,
-        employeeId: filters?.employeeId,
-        employeeSearch: filters?.search,
-      },
-      request,
-    );
+    const result = await this.attendance.list({
+      pagination: rpcPagination(query),
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      status: query.status ? `ATTENDANCE_STATUS_${query.status}` : undefined,
+      punctuality: query.punctuality
+        ? `PUNCTUALITY_${query.punctuality}`
+        : undefined,
+      employeeId: filters?.employeeId,
+      employeeSearch: filters?.search,
+    });
     if (!result.pageInfo) throw new BadGatewayException();
     const data = result.attendance.map(attendanceResponse);
     if (filters?.includeEmployee === "true" && data.length) {
       const ids = [...new Set(data.map((row) => row.employeeId))];
-      const { employees } = await this.employees.identities(ids, request);
+      const { employees } = await this.employees.identities(ids);
       const byId = new Map(
         employees.map((employee) => [employee.employeeId, employee]),
       );

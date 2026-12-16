@@ -40,7 +40,6 @@ message LogoutRequest {
 message ChangePasswordRequest {
   string current_password = 1;
   string new_password = 2;
-  string access_token = 3;
 }
 
 message ValidateSessionRequest {
@@ -52,6 +51,8 @@ message Identity {
   optional string employee_id = 2;
   Role role = 3;
   bool must_change_password = 4;
+  optional string session_id = 5;
+  optional uint32 session_version = 6;
 }
 
 message Session {

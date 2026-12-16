@@ -1,4 +1,5 @@
-import { status, type Metadata } from "@grpc/grpc-js";
+import { requireRequestIdentity } from "@wfh/runtime";
+import { status } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import { workScheduleTimePattern } from "@wfh/contracts";
 import type { GetScheduleRequest__Output } from "@wfh/contracts/generated/attendance/v1/GetScheduleRequest";
@@ -8,7 +9,6 @@ import { attendanceConfig, scheduleConfig } from "../config";
 import { ScheduleRepository } from "../infrastructure/schedule.repository";
 import { attendanceDay, isCalendarDate } from "./attendance-dates";
 import { attendanceError } from "./attendance-errors";
-import { AttendancePeers } from "./attendance-peers";
 
 function requireFutureDate(date: string) {
   if (date <= attendanceDay(new Date())) {
@@ -21,16 +21,10 @@ function requireFutureDate(date: string) {
 
 @Injectable()
 export class ScheduleService {
-  constructor(
-    private readonly repository: ScheduleRepository,
-    private readonly peers: AttendancePeers,
-  ) {}
+  constructor(private readonly repository: ScheduleRepository) {}
 
-  async get(
-    request: GetScheduleRequest__Output,
-    metadata: Metadata,
-  ): Promise<WorkSchedule> {
-    await this.peers.authenticate(metadata);
+  async get(request: GetScheduleRequest__Output): Promise<WorkSchedule> {
+    requireRequestIdentity();
     const date = request.date ?? attendanceDay(new Date());
     if (!isCalendarDate(date)) {
       throw attendanceError(status.INVALID_ARGUMENT, "Invalid schedule date.");
@@ -42,11 +36,8 @@ export class ScheduleService {
     return { ...schedule, rateWeekdays: scheduleConfig.rateWeekdays };
   }
 
-  async set(
-    request: SetScheduleRequest__Output,
-    metadata: Metadata,
-  ): Promise<WorkSchedule> {
-    const { actor } = await this.peers.authenticate(metadata);
+  async set(request: SetScheduleRequest__Output): Promise<WorkSchedule> {
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_ADMIN") {
       throw attendanceError(status.PERMISSION_DENIED, "Permission denied.");
     }

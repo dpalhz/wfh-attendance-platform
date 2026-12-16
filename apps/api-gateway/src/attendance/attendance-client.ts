@@ -1,11 +1,7 @@
-import { Metadata, type CallOptions } from "@grpc/grpc-js";
+import type { Metadata, CallOptions } from "@grpc/grpc-js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
-import {
-  authorizationHeader,
-  grpcServices,
-  requestIdHeader,
-} from "@wfh/contracts";
+import { grpcServices } from "@wfh/contracts";
 import type { Attendance__Output } from "@wfh/contracts/generated/attendance/v1/Attendance";
 import type { Correction__Output } from "@wfh/contracts/generated/attendance/v1/Correction";
 import type { GetDailyAttendanceCountsRequest } from "@wfh/contracts/generated/attendance/v1/GetDailyAttendanceCountsRequest";
@@ -22,9 +18,7 @@ import type { SubmitCorrectionRequest } from "@wfh/contracts/generated/attendanc
 import type { WorkSchedule__Output } from "@wfh/contracts/generated/attendance/v1/WorkSchedule";
 import { callGrpc } from "@wfh/runtime";
 import type { Observable } from "rxjs";
-import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
-import { getRequestId } from "../request-logging";
 
 interface AttendanceRpc {
   getSchedule(
@@ -73,68 +67,55 @@ interface AttendanceRpc {
 export class AttendanceClient {
   constructor(@Inject("attendance") private readonly client: ClientGrpc) {}
 
-  record(input: RecordCheckpointRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  record(input: RecordCheckpointRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.recordCheckpoint(input, metadata, options),
     );
   }
 
-  list(input: ListAttendanceRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  list(input: ListAttendanceRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.listAttendance(input, metadata, options),
     );
   }
 
-  dailyCounts(
-    input: GetDailyAttendanceCountsRequest,
-    request: AuthenticatedRequest,
-  ) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  dailyCounts(input: GetDailyAttendanceCountsRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.getDailyAttendanceCounts(input, metadata, options),
     );
   }
 
-  getSchedule(input: GetScheduleRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  getSchedule(input: GetScheduleRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.getSchedule(input, metadata, options),
     );
   }
 
-  setSchedule(input: SetScheduleRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  setSchedule(input: SetScheduleRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.setSchedule(input, metadata, options),
     );
   }
 
-  submitCorrection(
-    input: SubmitCorrectionRequest,
-    request: AuthenticatedRequest,
-  ) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  submitCorrection(input: SubmitCorrectionRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.submitCorrection(input, metadata, options),
     );
   }
 
-  listCorrections(
-    input: ListCorrectionsRequest,
-    request: AuthenticatedRequest,
-  ) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  listCorrections(input: ListCorrectionsRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.listCorrections(input, metadata, options),
     );
   }
 
-  reviewCorrection(
-    input: ReviewCorrectionRequest,
-    request: AuthenticatedRequest,
-  ) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  reviewCorrection(input: ReviewCorrectionRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.reviewCorrection(input, metadata, options),
     );
   }
 
   private invoke<T>(
-    request: AuthenticatedRequest,
     call: (
       rpc: AttendanceRpc,
       metadata: Metadata,
@@ -144,10 +125,7 @@ export class AttendanceClient {
     const rpc = this.client.getService<AttendanceRpc>(
       grpcServices.attendance.service,
     );
-    const metadata = new Metadata();
-    metadata.set(requestIdHeader, getRequestId(request));
-    metadata.set(authorizationHeader, `Bearer ${request.auth.accessToken}`);
-    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options, metadata) =>
       call(rpc, metadata, options),
     );
   }

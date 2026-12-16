@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { status, type Metadata } from "@grpc/grpc-js";
+import { status } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import {
   correctionEvidenceMaxBytes,
@@ -13,7 +13,11 @@ import type { Correction } from "@wfh/contracts/generated/attendance/v1/Correcti
 import type { ListCorrectionsRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListCorrectionsRequest";
 import type { ReviewCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/ReviewCorrectionRequest";
 import type { SubmitCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/SubmitCorrectionRequest";
-import { listPage, type MysqlExecutor } from "@wfh/runtime";
+import {
+  listPage,
+  type MysqlExecutor,
+  requireRequestIdentity,
+} from "@wfh/runtime";
 import { attendanceConfig } from "../config";
 import { AttendanceRepository } from "../infrastructure/attendance.repository";
 import {
@@ -126,11 +130,8 @@ export class CorrectionService {
     private readonly peers: AttendancePeers,
   ) {}
 
-  async submit(
-    request: SubmitCorrectionRequest__Output,
-    incoming: Metadata,
-  ): Promise<Correction> {
-    const { actor, metadata } = await this.peers.authenticate(incoming);
+  async submit(request: SubmitCorrectionRequest__Output): Promise<Correction> {
+    const actor = requireRequestIdentity();
     if (actor.role !== "ROLE_EMPLOYEE") throw forbidden();
     const date = request.attendanceDate;
     if (!isCalendarDate(date)) throw invalid("Invalid attendance date.");
@@ -162,13 +163,10 @@ export class CorrectionService {
     const existing = await this.corrections.find(id);
     if (existing) return replaySubmission(existing, actor.employeeId, input);
 
-    const eligibility = await this.peers.eligibility(
-      actor.employeeId,
-      metadata,
-    );
+    const eligibility = await this.peers.eligibility(actor.employeeId);
     if (!eligibility.active) throw forbidden();
     if (input.evidenceFileId) {
-      const file = await this.peers.evidence(input.evidenceFileId, metadata);
+      const file = await this.peers.evidence(input.evidenceFileId);
       if (
         file.ownerId !== actor.employeeId ||
         file.fileId !== input.evidenceFileId
@@ -222,11 +220,8 @@ export class CorrectionService {
     }
   }
 
-  async review(
-    request: ReviewCorrectionRequest__Output,
-    metadata: Metadata,
-  ): Promise<Correction> {
-    const { actor } = await this.peers.authenticate(metadata);
+  async review(request: ReviewCorrectionRequest__Output): Promise<Correction> {
+    const actor = requireRequestIdentity();
     if (request.action === "CORRECTION_ACTION_UNSPECIFIED")
       throw invalid("Invalid correction action.");
     const outcome = outcomes[request.action];
@@ -301,8 +296,8 @@ export class CorrectionService {
     });
   }
 
-  async list(request: ListCorrectionsRequest__Output, incoming: Metadata) {
-    const { actor, metadata } = await this.peers.authenticate(incoming);
+  async list(request: ListCorrectionsRequest__Output) {
+    const actor = requireRequestIdentity();
     const employeeId = request.employeeId?.toLowerCase();
     if (employeeId !== undefined && !uuidPattern.test(employeeId))
       throw invalid("Invalid employee ID.");
@@ -341,7 +336,6 @@ export class CorrectionService {
     const employeeIds = await this.peers.matchingEmployees(
       request.employeeSearch,
       actor,
-      metadata,
     );
     const { rows, totalItems } = await this.corrections.list({
       employeeId:
@@ -363,8 +357,8 @@ export class CorrectionService {
     };
   }
 
-  async resolveEvidence(input: string, metadata: Metadata) {
-    const { actor } = await this.peers.authenticate(metadata);
+  async resolveEvidence(input: string) {
+    const actor = requireRequestIdentity();
     const row = requireCorrection(
       await this.corrections.find(correctionId(input)),
     );

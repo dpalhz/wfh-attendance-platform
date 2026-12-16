@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
@@ -7,7 +8,12 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
-import { getRequestId } from "../request-logging";
+import {
+  issueInternalIdentity,
+  setRequestIdentity,
+  type RequestIdentity,
+} from "@wfh/runtime";
+import { uuidPattern } from "@wfh/contracts";
 import { AuthClient } from "./auth-client";
 import {
   hasPermissions,
@@ -18,7 +24,6 @@ import {
 
 export type AuthenticatedRequest = Request & {
   auth: {
-    accessToken: string;
     user: ReturnType<typeof publicIdentity>;
   };
 };
@@ -46,9 +51,18 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    const user = publicIdentity(
-      await this.authClient.validateSession(accessToken, getRequestId(request)),
-    );
+    const validated = await this.authClient.validateSession(accessToken);
+    const user = publicIdentity(validated);
+    if (
+      !uuidPattern.test(user.userId) ||
+      !validated.sessionId ||
+      !uuidPattern.test(validated.sessionId) ||
+      !validated.sessionVersion ||
+      (user.role === "EMPLOYEE" &&
+        (!user.employeeId || !uuidPattern.test(user.employeeId)))
+    ) {
+      throw new BadGatewayException();
+    }
     const required = this.reflector.getAllAndOverride<
       Parameters<typeof hasPermissions>[1]
     >(permissionsKey, targets);
@@ -56,7 +70,18 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException();
     }
 
-    request.auth = { accessToken, user };
+    const common = {
+      userId: user.userId,
+      mustChangePassword: user.mustChangePassword,
+      sessionId: validated.sessionId,
+      sessionVersion: validated.sessionVersion,
+    };
+    const identity: RequestIdentity =
+      validated.role === "ROLE_EMPLOYEE" && user.employeeId
+        ? { ...common, role: "ROLE_EMPLOYEE", employeeId: user.employeeId }
+        : { ...common, role: "ROLE_ADMIN", employeeId: user.employeeId };
+    setRequestIdentity(identity, issueInternalIdentity(identity));
+    request.auth = { user };
     return true;
   }
 }

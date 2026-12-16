@@ -1,29 +1,18 @@
-import { Metadata, status, type CallOptions } from "@grpc/grpc-js";
+import { type Metadata, type CallOptions } from "@grpc/grpc-js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
-import {
-  authorizationHeader,
-  grpcServices,
-  requestIdHeader,
-} from "@wfh/contracts";
+import { grpcServices } from "@wfh/contracts";
 import type { CancelEmployeeProvisioningRequest } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
 import type { CheckEmployeeEmailRequest } from "@wfh/contracts/generated/auth/v1/CheckEmployeeEmailRequest";
 import type { EmployeeAccountRequest } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/v1/EmployeeCredentials";
-import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { ProvisionEmployeeAccountRequest } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
-import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
-import { callGrpc, setEmployeeAuthKey } from "@wfh/runtime";
+import { callGrpc } from "@wfh/runtime";
 import type { Observable } from "rxjs";
 import { employeeConfig } from "../config";
 import { employeeError } from "./employee-errors";
 
 interface AuthRpc {
-  validateSession(
-    request: ValidateSessionRequest,
-    metadata: Metadata,
-    options: CallOptions,
-  ): Observable<Identity__Output>;
   provisionEmployeeAccount(
     request: ProvisionEmployeeAccountRequest,
     metadata: Metadata,
@@ -55,30 +44,8 @@ interface AuthRpc {
 export class AuthPeer {
   constructor(@Inject("auth") private readonly client: ClientGrpc) {}
 
-  async actor(metadata: Metadata) {
-    const authorization = metadata.get(authorizationHeader)[0];
-    const token =
-      typeof authorization === "string"
-        ? /^Bearer (.+)$/i.exec(authorization)?.[1]
-        : undefined;
-    if (!token) {
-      throw employeeError(status.UNAUTHENTICATED, "Authentication required.");
-    }
-    const requestId = metadata.get(requestIdHeader)[0];
-    const trace = typeof requestId === "string" ? requestId : undefined;
-    const actor = await this.invoke(trace, (rpc, outgoing, options) =>
-      rpc.validateSession({ accessToken: token }, outgoing, options),
-    );
-    if (!actor.userId || actor.mustChangePassword) {
-      throw employeeError(status.PERMISSION_DENIED, "Permission denied.");
-    }
-    return { actor, requestId: trace, token };
-  }
-
-  provision(employeeId: string, token: string, requestId?: string) {
-    return this.invoke(requestId, (rpc, metadata, options) => {
-      setEmployeeAuthKey(metadata);
-      metadata.set(authorizationHeader, `Bearer ${token}`);
+  provision(employeeId: string) {
+    return this.invoke((rpc, metadata, options) => {
       return rpc.provisionEmployeeAccount(
         {
           employeeId,
@@ -91,9 +58,8 @@ export class AuthPeer {
     });
   }
 
-  cancel(employeeId: string, requestId?: string) {
-    return this.invoke(requestId, (rpc, metadata, options) => {
-      setEmployeeAuthKey(metadata);
+  cancel(employeeId: string) {
+    return this.invoke((rpc, metadata, options) => {
       return rpc.cancelEmployeeProvisioning(
         { employeeId, operationId: employeeId },
         metadata,
@@ -102,13 +68,8 @@ export class AuthPeer {
     });
   }
 
-  deactivate(
-    employeeId: string,
-    actorUserId: string | null,
-    requestId?: string,
-  ) {
-    return this.invoke(requestId, (rpc, metadata, options) => {
-      setEmployeeAuthKey(metadata);
+  deactivate(employeeId: string, actorUserId: string | null) {
+    return this.invoke((rpc, metadata, options) => {
       return rpc.deactivateEmployeeAccount(
         { employeeId, actorUserId: actorUserId ?? undefined },
         metadata,
@@ -117,23 +78,19 @@ export class AuthPeer {
     });
   }
 
-  resetPassword(employeeId: string, token: string, requestId?: string) {
-    return this.invoke(requestId, (rpc, metadata, options) => {
-      setEmployeeAuthKey(metadata);
-      metadata.set(authorizationHeader, `Bearer ${token}`);
+  resetPassword(employeeId: string) {
+    return this.invoke((rpc, metadata, options) => {
       return rpc.resetEmployeePassword({ employeeId }, metadata, options);
     });
   }
 
-  checkEmailAvailable(email: string, requestId?: string) {
-    return this.invoke(requestId, (rpc, metadata, options) => {
-      setEmployeeAuthKey(metadata);
+  checkEmailAvailable(email: string) {
+    return this.invoke((rpc, metadata, options) => {
       return rpc.checkEmployeeEmailAvailable({ email }, metadata, options);
     });
   }
 
   private async invoke<T>(
-    requestId: string | undefined,
     call: (
       rpc: AuthRpc,
       metadata: Metadata,
@@ -141,12 +98,8 @@ export class AuthPeer {
     ) => Observable<T>,
   ): Promise<T> {
     const rpc = this.client.getService<AuthRpc>(grpcServices.auth.service);
-    const metadata = new Metadata();
-    if (requestId) {
-      metadata.set(requestIdHeader, requestId);
-    }
     try {
-      return await callGrpc(employeeConfig.rpcTimeoutMs, (options) =>
+      return await callGrpc(employeeConfig.rpcTimeoutMs, (options, metadata) =>
         call(rpc, metadata, options),
       );
     } catch (error) {

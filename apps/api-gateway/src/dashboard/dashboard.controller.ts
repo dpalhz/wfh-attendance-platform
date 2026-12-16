@@ -5,13 +5,11 @@ import {
   Get,
   Header,
   Query,
-  Req,
 } from "@nestjs/common";
 import { calendarInZone, isCalendarDate } from "@wfh/runtime";
 import { IsIn, IsOptional, Matches } from "class-validator";
 import { AttendanceClient } from "../attendance/attendance-client";
 import { attendanceDatePattern } from "../attendance/attendance.dto";
-import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
 import { EmployeeClient } from "../employee/employee-client";
 import { dashboardSummary, type DashboardPeriod } from "./dashboard-summary";
@@ -44,14 +42,8 @@ export class DashboardController {
   @Get("summary")
   @Header("Cache-Control", "no-store")
   @Permissions("dashboard.read")
-  async summary(
-    @Query() query: DashboardQueryDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
-    const { timezone, rateWeekdays } = await this.attendance.getSchedule(
-      {},
-      request,
-    );
+  async summary(@Query() query: DashboardQueryDto) {
+    const { timezone, rateWeekdays } = await this.attendance.getSchedule({});
     if (!timezone || !rateWeekdays.length) throw new BadGatewayException();
     const today = calendarInZone(timezone)(new Date());
     const year = Number(query.year ?? today.slice(0, 4));
@@ -89,14 +81,11 @@ export class DashboardController {
     }
 
     const range = { dateFrom, dateTo: throughDate };
-    const { windows } = await this.employees.eligibilityWindows(
-      { ...range, timezone },
-      request,
-    );
-    const { days } = await this.attendance.dailyCounts(
-      { ...range, windows },
-      request,
-    );
+    const { windows } = await this.employees.eligibilityWindows({
+      ...range,
+      timezone,
+    });
+    const { days } = await this.attendance.dailyCounts({ ...range, windows });
     return dashboardSummary(
       period,
       query.date ?? throughDate,

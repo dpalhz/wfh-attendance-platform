@@ -6,6 +6,7 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from "@nestjs/common";
+import { RequestCancelledError } from "@wfh/runtime";
 import { requestIdHeader } from "@wfh/contracts";
 import type { Request, Response } from "express";
 import { getRequestId } from "./request-logging";
@@ -37,6 +38,16 @@ const messages: Partial<Record<number, string>> = {
 };
 
 function resolveError(error: unknown) {
+  if (error instanceof RequestCancelledError) {
+    return {
+      httpStatus:
+        error.code === status.DEADLINE_EXCEEDED
+          ? HttpStatus.GATEWAY_TIMEOUT
+          : 499,
+      code: status[error.code],
+    };
+  }
+
   if (
     error instanceof Error &&
     "code" in error &&

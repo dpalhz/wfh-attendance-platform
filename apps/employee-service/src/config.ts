@@ -20,6 +20,10 @@ export const employeeConfig = {
     "max_page_size",
     maxListPageSize,
   ),
+  recoveryTimeoutMs: config.positiveInteger(
+    "provisioning",
+    "recovery_timeout_ms",
+  ),
   reconcileIntervalMs:
     config.positiveInteger(
       "provisioning",

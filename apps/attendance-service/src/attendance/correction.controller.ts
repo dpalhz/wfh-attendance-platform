@@ -1,4 +1,3 @@
-import type { Metadata } from "@grpc/grpc-js";
 import { Controller } from "@nestjs/common";
 import { GrpcMethod } from "@nestjs/microservices";
 import type { CorrectionEvidenceRequest__Output } from "@wfh/contracts/generated/attendance/v1/CorrectionEvidenceRequest";
@@ -13,25 +12,22 @@ export class CorrectionController {
   constructor(private readonly corrections: CorrectionService) {}
 
   @GrpcMethod(serviceConfig.rpcServiceName, "SubmitCorrection")
-  submit(request: SubmitCorrectionRequest__Output, metadata: Metadata) {
-    return this.corrections.submit(request, metadata);
+  submit(request: SubmitCorrectionRequest__Output) {
+    return this.corrections.submit(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ListCorrections")
-  list(request: ListCorrectionsRequest__Output, metadata: Metadata) {
-    return this.corrections.list(request, metadata);
+  list(request: ListCorrectionsRequest__Output) {
+    return this.corrections.list(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ReviewCorrection")
-  review(request: ReviewCorrectionRequest__Output, metadata: Metadata) {
-    return this.corrections.review(request, metadata);
+  review(request: ReviewCorrectionRequest__Output) {
+    return this.corrections.review(request);
   }
 
   @GrpcMethod(serviceConfig.rpcServiceName, "ResolveCorrectionEvidence")
-  resolveEvidence(
-    request: CorrectionEvidenceRequest__Output,
-    metadata: Metadata,
-  ) {
-    return this.corrections.resolveEvidence(request.correctionId, metadata);
+  resolveEvidence(request: CorrectionEvidenceRequest__Output) {
+    return this.corrections.resolveEvidence(request.correctionId);
   }
 }

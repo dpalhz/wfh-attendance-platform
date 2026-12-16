@@ -18,10 +18,8 @@ import type { Session__Output } from "@wfh/contracts/generated/auth/v1/Session";
 import { parse } from "cookie";
 import type { Request, Response } from "express";
 import { gatewayConfig } from "../config";
-import { getRequestId } from "../request-logging";
 import { AuthClient } from "./auth-client";
 import { ChangePasswordDto, LoginDto } from "./auth.dto";
-import type { AuthenticatedRequest } from "./auth.guard";
 import { Permissions, Public, publicIdentity } from "./permissions";
 
 const { name: refreshCookie, options: cookieOptions } =
@@ -78,10 +76,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     checkOrigin(request);
-    return writeSession(
-      response,
-      await this.auth.login(dto, getRequestId(request)),
-    );
+    return writeSession(response, await this.auth.login(dto));
   }
 
   @Public()
@@ -96,10 +91,7 @@ export class AuthController {
     if (!token) {
       throw new UnauthorizedException();
     }
-    return writeSession(
-      response,
-      await this.auth.refresh(token, getRequestId(request)),
-    );
+    return writeSession(response, await this.auth.refresh(token));
   }
 
   @Public()
@@ -112,7 +104,7 @@ export class AuthController {
     checkOrigin(request);
     const token = readRefreshToken(request);
     if (token) {
-      await this.auth.logout(token, getRequestId(request));
+      await this.auth.logout(token);
     }
     response.clearCookie(refreshCookie, cookieOptions);
   }
@@ -122,13 +114,9 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async changePassword(
     @Body() dto: ChangePasswordDto,
-    @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
-    await this.auth.changePassword(
-      { ...dto, accessToken: request.auth.accessToken },
-      getRequestId(request),
-    );
+    await this.auth.changePassword(dto);
     response.clearCookie(refreshCookie, cookieOptions);
   }
 }

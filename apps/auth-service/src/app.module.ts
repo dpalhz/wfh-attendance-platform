@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ClientsModule, Transport } from "@nestjs/microservices";
-import { grpcOptions } from "@wfh/contracts";
-import { provideMysqlDatabase } from "@wfh/runtime";
+import { grpcClientOptions, provideMysqlDatabase } from "@wfh/runtime";
 import { AuthController } from "./auth/auth.controller";
 import { AuthService } from "./auth/auth.service";
 import { AuthTokens } from "./auth/auth-tokens";
@@ -18,10 +17,11 @@ import { EmployeeAccountRepository } from "./infrastructure/employee-account.rep
       {
         name: "employee",
         transport: Transport.GRPC,
-        options: {
-          ...grpcOptions("employee"),
-          url: loginConfig.employeeTarget,
-        },
+        options: grpcClientOptions(
+          "auth",
+          "employee",
+          loginConfig.employeeTarget,
+        ),
       },
     ]),
   ],

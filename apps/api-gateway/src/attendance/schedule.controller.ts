@@ -1,7 +1,6 @@
-import { Body, Controller, Get, Header, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Header, Put, Query } from "@nestjs/common";
 import { workScheduleTimePattern } from "@wfh/contracts";
 import { IsDateString, IsOptional, Matches } from "class-validator";
-import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { Permissions } from "../auth/permissions";
 import { AttendanceClient } from "./attendance-client";
 import { attendanceDatePattern } from "./attendance.dto";
@@ -32,14 +31,14 @@ export class ScheduleController {
   @Get()
   @Header("Cache-Control", "no-store")
   @Permissions("schedule.read")
-  get(@Query() query: GetScheduleDto, @Req() request: AuthenticatedRequest) {
-    return this.attendance.getSchedule(query, request);
+  get(@Query() query: GetScheduleDto) {
+    return this.attendance.getSchedule(query);
   }
 
   @Put()
   @Header("Cache-Control", "no-store")
   @Permissions("schedule.write")
-  set(@Body() body: SetScheduleDto, @Req() request: AuthenticatedRequest) {
-    return this.attendance.setSchedule(body, request);
+  set(@Body() body: SetScheduleDto) {
+    return this.attendance.setSchedule(body);
   }
 }

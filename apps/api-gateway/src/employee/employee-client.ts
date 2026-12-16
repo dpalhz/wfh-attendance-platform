@@ -1,11 +1,7 @@
-import { Metadata, type CallOptions } from "@grpc/grpc-js";
+import type { Metadata, CallOptions } from "@grpc/grpc-js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
-import {
-  authorizationHeader,
-  grpcServices,
-  requestIdHeader,
-} from "@wfh/contracts";
+import { grpcServices } from "@wfh/contracts";
 import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/v1/EmployeeCredentials";
 import type { CreateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/CreateEmployeeRequest";
 import type { CreateEmployeeResponse__Output } from "@wfh/contracts/generated/employee/v1/CreateEmployeeResponse";
@@ -20,9 +16,7 @@ import type { ListEmployeesResponse__Output } from "@wfh/contracts/generated/emp
 import type { UpdateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
 import { callGrpc } from "@wfh/runtime";
 import type { Observable } from "rxjs";
-import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
-import { getRequestId } from "../request-logging";
 
 interface EmployeeRpc {
   getEmployeeIdentities(
@@ -71,59 +65,55 @@ interface EmployeeRpc {
 export class EmployeeClient {
   constructor(@Inject("employee") private readonly client: ClientGrpc) {}
 
-  create(input: CreateEmployeeRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  create(input: CreateEmployeeRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.createEmployee(input, metadata, options),
     );
   }
 
-  get(employeeId: string, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  get(employeeId: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.getEmployee({ employeeId }, metadata, options),
     );
   }
 
-  list(input: ListEmployeesRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  list(input: ListEmployeesRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.listEmployees(input, metadata, options),
     );
   }
 
-  eligibilityWindows(
-    input: GetEligibilityWindowsRequest,
-    request: AuthenticatedRequest,
-  ) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  eligibilityWindows(input: GetEligibilityWindowsRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.getEligibilityWindows(input, metadata, options),
     );
   }
 
-  identities(employeeIds: string[], request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  identities(employeeIds: string[]) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.getEmployeeIdentities({ employeeIds }, metadata, options),
     );
   }
 
-  update(input: UpdateEmployeeRequest, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  update(input: UpdateEmployeeRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.updateEmployee(input, metadata, options),
     );
   }
 
-  deactivate(employeeId: string, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  deactivate(employeeId: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.deactivateEmployee({ employeeId }, metadata, options),
     );
   }
 
-  resetPassword(employeeId: string, request: AuthenticatedRequest) {
-    return this.invoke(request, (rpc, metadata, options) =>
+  resetPassword(employeeId: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.resetPassword({ employeeId }, metadata, options),
     );
   }
 
   private invoke<T>(
-    request: AuthenticatedRequest,
     call: (
       rpc: EmployeeRpc,
       metadata: Metadata,
@@ -133,10 +123,7 @@ export class EmployeeClient {
     const rpc = this.client.getService<EmployeeRpc>(
       grpcServices.employee.service,
     );
-    const metadata = new Metadata();
-    metadata.set(requestIdHeader, getRequestId(request));
-    metadata.set(authorizationHeader, `Bearer ${request.auth.accessToken}`);
-    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options, metadata) =>
       call(rpc, metadata, options),
     );
   }

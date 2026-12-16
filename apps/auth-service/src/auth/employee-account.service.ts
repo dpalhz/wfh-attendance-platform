@@ -1,22 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { status, type Metadata } from "@grpc/grpc-js";
+import { status } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
-import {
-  authorizationHeader,
-  usernamePattern,
-  uuidPattern,
-} from "@wfh/contracts";
+import { usernamePattern, uuidPattern } from "@wfh/contracts";
 import type { CancelEmployeeProvisioningRequest__Output } from "@wfh/contracts/generated/auth/v1/CancelEmployeeProvisioningRequest";
 import type { EmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/EmployeeAccountRequest";
 import type { ProvisionEmployeeAccountRequest__Output } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
-import { requireEmployeeAuthKey } from "@wfh/runtime";
+import { requireRequestIdentity } from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { loginConfig } from "../config";
 import { AuthRepository } from "../infrastructure/auth.repository";
 import { EmployeeAccountRepository } from "../infrastructure/employee-account.repository";
 import { invalidAuthRequest } from "./auth-errors";
-import { AuthService } from "./auth.service";
 import { hashPassword, makeTemporaryPassword } from "./password";
 
 function forbidden() {
@@ -36,16 +31,11 @@ function conflict() {
 @Injectable()
 export class EmployeeAccountService {
   constructor(
-    private readonly auth: AuthService,
     private readonly authRepository: AuthRepository,
     private readonly accounts: EmployeeAccountRepository,
   ) {}
 
-  async provision(
-    request: ProvisionEmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    requireEmployeeAuthKey(metadata);
+  async provision(request: ProvisionEmployeeAccountRequest__Output) {
     if (
       !uuidPattern.test(request.employeeId) ||
       !uuidPattern.test(request.operationId) ||
@@ -54,7 +44,7 @@ export class EmployeeAccountService {
       throw invalidAuthRequest();
     }
 
-    const actorId = await this.requireAdmin(metadata);
+    const actorId = this.requireAdmin();
 
     const userId = randomUUID();
     const temporaryPassword = makeTemporaryPassword();
@@ -100,11 +90,7 @@ export class EmployeeAccountService {
     return { userId, username: request.username, temporaryPassword };
   }
 
-  async cancel(
-    request: CancelEmployeeProvisioningRequest__Output,
-    metadata: Metadata,
-  ) {
-    requireEmployeeAuthKey(metadata);
+  async cancel(request: CancelEmployeeProvisioningRequest__Output) {
     if (
       !uuidPattern.test(request.employeeId) ||
       !uuidPattern.test(request.operationId)
@@ -127,11 +113,7 @@ export class EmployeeAccountService {
     });
   }
 
-  async deactivate(
-    request: EmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    requireEmployeeAuthKey(metadata);
+  async deactivate(request: EmployeeAccountRequest__Output) {
     if (
       !uuidPattern.test(request.employeeId) ||
       (request.actorUserId && !uuidPattern.test(request.actorUserId))
@@ -147,15 +129,11 @@ export class EmployeeAccountService {
     );
   }
 
-  async resetPassword(
-    request: EmployeeAccountRequest__Output,
-    metadata: Metadata,
-  ) {
-    requireEmployeeAuthKey(metadata);
+  async resetPassword(request: EmployeeAccountRequest__Output) {
     if (!uuidPattern.test(request.employeeId)) {
       throw invalidAuthRequest();
     }
-    const actorId = await this.requireAdmin(metadata);
+    const actorId = this.requireAdmin();
     const temporaryPassword = makeTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
 
@@ -189,8 +167,8 @@ export class EmployeeAccountService {
     });
   }
 
-  async checkEmailAvailable(input: string, metadata: Metadata) {
-    requireEmployeeAuthKey(metadata);
+  async checkEmailAvailable(input: string) {
+    this.requireAdmin();
     const email = input.trim().toLowerCase();
     if (email.length > 254 || !isEmail(email)) {
       throw invalidAuthRequest();
@@ -207,23 +185,10 @@ export class EmployeeAccountService {
     }
   }
 
-  private async requireAdmin(metadata: Metadata): Promise<string> {
-    const header = metadata.get(authorizationHeader)[0];
-    const token =
-      typeof header === "string"
-        ? /^Bearer (.+)$/i.exec(header)?.[1]
-        : undefined;
-    if (!token) {
+  private requireAdmin(): string {
+    const actor = requireRequestIdentity();
+    if (actor.role !== "ROLE_ADMIN" || actor.mustChangePassword)
       throw forbidden();
-    }
-    const actor = await this.auth.validateSession(token);
-    if (
-      actor.role !== "ROLE_ADMIN" ||
-      actor.mustChangePassword ||
-      !actor.userId
-    ) {
-      throw forbidden();
-    }
     return actor.userId;
   }
 }

@@ -1,7 +1,7 @@
-import { Metadata, type CallOptions } from "@grpc/grpc-js";
+import type { Metadata, CallOptions } from "@grpc/grpc-js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { ClientGrpc } from "@nestjs/microservices";
-import { grpcServices, requestIdHeader } from "@wfh/contracts";
+import { grpcServices } from "@wfh/contracts";
 import type { ChangePasswordRequest } from "@wfh/contracts/generated/auth/v1/ChangePasswordRequest";
 import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { LoginRequest } from "@wfh/contracts/generated/auth/v1/LoginRequest";
@@ -45,38 +45,37 @@ interface AuthRpc {
 export class AuthClient {
   constructor(@Inject("auth") private readonly client: ClientGrpc) {}
 
-  login(request: LoginRequest, requestId: string) {
-    return this.invoke(requestId, (rpc, metadata, options) =>
+  login(request: LoginRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.login(request, metadata, options),
     );
   }
 
-  refresh(refreshToken: string, requestId: string) {
-    return this.invoke(requestId, (rpc, metadata, options) =>
+  refresh(refreshToken: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.refresh({ refreshToken }, metadata, options),
     );
   }
 
-  logout(refreshToken: string, requestId: string) {
-    return this.invoke(requestId, (rpc, metadata, options) =>
+  logout(refreshToken: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.logout({ refreshToken }, metadata, options),
     );
   }
 
-  changePassword(request: ChangePasswordRequest, requestId: string) {
-    return this.invoke(requestId, (rpc, metadata, options) =>
+  changePassword(request: ChangePasswordRequest) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.changePassword(request, metadata, options),
     );
   }
 
-  validateSession(accessToken: string, requestId: string) {
-    return this.invoke(requestId, (rpc, metadata, options) =>
+  validateSession(accessToken: string) {
+    return this.invoke((rpc, metadata, options) =>
       rpc.validateSession({ accessToken }, metadata, options),
     );
   }
 
   private invoke<T>(
-    requestId: string,
     call: (
       rpc: AuthRpc,
       metadata: Metadata,
@@ -84,9 +83,7 @@ export class AuthClient {
     ) => Observable<T>,
   ): Promise<T> {
     const rpc = this.client.getService<AuthRpc>(grpcServices.auth.service);
-    const metadata = new Metadata();
-    metadata.set(requestIdHeader, requestId);
-    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options, metadata) =>
       call(rpc, metadata, options),
     );
   }

@@ -19,6 +19,8 @@ flowchart LR
 
 The protobuf definitions are in [packages/contracts/proto](packages/contracts/proto). Run `pnpm codegen` to regenerate TypeScript types. The build and backend start commands also run code generation as needed. Services import the generated types from `@wfh/contracts/generated/`.
 
+See [Database structure](#database-structure) for table ownership, column types, and relationships.
+
 ## Local setup
 
 Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later. Install pnpm 10.22.0, Docker with Compose v2, and OpenSSL. Run the commands from the repository root in Bash or Zsh. The default ports are 5173 for the web app, 3000 for the API, 3306 for MySQL, 9000 for MinIO, and 50051–50054 for gRPC.
@@ -160,6 +162,205 @@ The local API is at `http://127.0.0.1:3000`. Login returns an access token. Send
 | Schedule and dashboard | `GET /work-schedule`. Admins use `PUT /work-schedule` and `GET /dashboard/admin/summary`.                                                                                                                                                                    |
 
 List endpoints accept `page`, `pageSize`, `sortBy`, and `sortOrder` (`asc` or `desc`). They return `{ data, meta }` with a default of 10 and a maximum of 100 records per page. Dashboard filters include `month`, `year`, `date`, and `includeWeekends`. For a check-out photo, use `type=CHECK_OUT`.
+
+## Database structure
+
+MySQL 8.4 holds four service-owned schemas. The tables below reflect the schema after applying the migrations. `PK` means primary key, `FK` means a MySQL-enforced foreign key, and `NULL` in the rules column means the field is nullable. References across schemas use application IDs. Local MySQL runs in UTC. Attendance dates and schedule hours follow the Asia/Jakarta calendar. [MySQL configuration](compose.yaml)
+
+| Schema                            | Owner              | Data                                                           |
+| --------------------------------- | ------------------ | -------------------------------------------------------------- |
+| [`auth_db`](#auth_db)             | Auth Service       | Login accounts, refresh sessions, and account provisioning     |
+| [`employee_db`](#employee_db)     | Employee Service   | Employee profiles and lifecycle                                |
+| [`attendance_db`](#attendance_db) | Attendance Service | Daily attendance, checkpoints, corrections, and work schedules |
+| [`storage_db`](#storage_db)       | Storage Service    | Metadata for files stored in MinIO                             |
+
+### Shared audit columns
+
+These six columns are present in all 11 application tables below.
+
+| Column       | MySQL type    | Rules                                                  | Purpose                                                      |
+| ------------ | ------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| `created_by` | `CHAR(36)`    | NULL                                                   | User ID that created the row, when recorded                  |
+| `created_at` | `DATETIME(6)` | NOT NULL, default `CURRENT_TIMESTAMP(6)`               | Row creation time                                            |
+| `updated_by` | `CHAR(36)`    | NULL                                                   | User ID that last updated the row, when recorded             |
+| `updated_at` | `DATETIME(6)` | NOT NULL, default `CURRENT_TIMESTAMP(6)`, auto-updated | Last database update time                                    |
+| `deleted_by` | `CHAR(36)`    | NULL                                                   | User ID that soft-deleted the row, when recorded             |
+| `deleted_at` | `DATETIME(6)` | NULL                                                   | Soft-deletion time, populated when the row is marked deleted |
+
+### `auth_db`
+
+#### `users`
+
+Stores admin and employee login accounts. [Migration](apps/auth-service/migrations/0001_initial.up.sql)
+
+| Column                 | MySQL type                   | Rules                                      | Purpose                                                                                          |
+| ---------------------- | ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `id`                   | `CHAR(36)`                   | PK                                         | User UUID                                                                                        |
+| `employee_id`          | `CHAR(36)`                   | NULL, unique                               | Employee profile ID in `employee_db.employees`. Admin accounts can have no profile               |
+| `username`             | `VARCHAR(100)`               | NOT NULL, unique                           | Login username                                                                                   |
+| `password_hash`        | `VARCHAR(255)`               | NOT NULL, ASCII with `ascii_bin` collation | Argon2id password hash                                                                           |
+| `role`                 | `ENUM('ADMIN', 'EMPLOYEE')`  | NOT NULL                                   | Account authorization role                                                                       |
+| `status`               | `ENUM('ACTIVE', 'INACTIVE')` | NOT NULL, default `ACTIVE`                 | Whether the account can sign in                                                                  |
+| `must_change_password` | `BOOLEAN`                    | NOT NULL, default `FALSE`                  | Requires a password change after sign-in when set                                                |
+| `session_version`      | `INT UNSIGNED`               | NOT NULL, default `1`                      | Account-level version used to invalidate existing sessions after events such as a password reset |
+
+#### `refresh_tokens`
+
+Stores refresh-session state. [Migration](apps/auth-service/migrations/0001_initial.up.sql)
+
+| Column       | MySQL type    | Rules                      | Purpose                                     |
+| ------------ | ------------- | -------------------------- | ------------------------------------------- |
+| `id`         | `CHAR(36)`    | PK                         | Session UUID                                |
+| `user_id`    | `CHAR(36)`    | NOT NULL, FK to `users.id` | Account that owns the session               |
+| `token_hash` | `BINARY(32)`  | NOT NULL, unique           | SHA-256 hash of the current refresh token   |
+| `expires_at` | `DATETIME(6)` | NOT NULL                   | Time after which the refresh token expires  |
+| `revoked_at` | `DATETIME(6)` | NULL                       | Time the session was revoked, if applicable |
+
+#### `employee_account_provisionings`
+
+Tracks account creation across Employee and Auth. Employee first saves a profile as `PROVISIONING`, then calls Auth in the same request. Auth locks the provisioning row and records `user_id` in the transaction that creates the login account. Employee marks the profile `READY` after Auth succeeds. [Employee flow](apps/employee-service/src/employee/employee.service.ts#L103) · [Auth flow](apps/auth-service/src/auth/employee-account.service.ts#L44)
+
+A retry with the same operation ID can recover a draft before account creation completes. Auth rejects creation once the operation has a `user_id` or has been cancelled. If the flow fails after Auth is called, Employee attempts cancellation. Auth records cancellation and disables the account if one was created. Employee's background reconciliation retries cleanup of stale drafts. [Cancellation](apps/employee-service/src/employee/employee.service.ts#L440) · [Auth repository](apps/auth-service/src/infrastructure/employee-account.repository.ts#L77)
+
+| Column         | MySQL type    | Rules                  | Purpose                                                                                                        |
+| -------------- | ------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `operation_id` | `CHAR(36)`    | PK                     | UUID used to identify and lock the create or cancel operation. The Employee Service uses the profile UUID here |
+| `employee_id`  | `CHAR(36)`    | NOT NULL, unique       | Profile ID in `employee_db.employees`. The unique key limits each employee to one provisioning row             |
+| `user_id`      | `CHAR(36)`    | NULL, FK to `users.id` | Account created by the operation, once available                                                               |
+| `cancelled_at` | `DATETIME(6)` | NULL                   | Time provisioning was cancelled. Once set, Auth rejects further create requests for the operation              |
+
+The demo seed creates one provisioning row with `user_id` populated for each of its six employee accounts. Sign-in reads account details from `users`. [Migration](apps/auth-service/migrations/0002_employee_provisioning.up.sql) · [Demo seed](infra/mysql/seed-demo.mjs#L111) · [Sign-in lookup](apps/auth-service/src/auth/auth.service.ts#L116)
+
+#### `employee_account_audit_logs`
+
+Records password resets and account deactivations. [Migration](apps/auth-service/migrations/0003_employee_account_audit.up.sql)
+
+| Column    | MySQL type                              | Rules                      | Purpose                        |
+| --------- | --------------------------------------- | -------------------------- | ------------------------------ |
+| `id`      | `CHAR(36)`                              | PK                         | Account audit entry UUID       |
+| `user_id` | `CHAR(36)`                              | NOT NULL, FK to `users.id` | Account affected by the action |
+| `action`  | `ENUM('PASSWORD_RESET', 'DEACTIVATED')` | NOT NULL                   | Type of account action         |
+
+### `employee_db`
+
+#### `employees`
+
+Stores employee profiles and the lifecycle state for account creation and deletion. The generated columns enforce unique employee numbers and emails among profiles with `deleted_at` set to `NULL`. [Migrations](apps/employee-service/migrations)
+
+| Column                     | MySQL type                                  | Rules                           | Purpose                                                                                                   |
+| -------------------------- | ------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `id`                       | `CHAR(36)`                                  | PK                              | Employee profile UUID referenced by other services                                                        |
+| `employee_number`          | `VARCHAR(64)`                               | NOT NULL                        | Employee number (NIK)                                                                                     |
+| `full_name`                | `VARCHAR(160)`                              | NOT NULL                        | Employee display name                                                                                     |
+| `email_encrypted`          | `VARBINARY(1024)`                           | NOT NULL                        | Email encrypted with AES-256-GCM                                                                          |
+| `email_blind_index`        | `BINARY(32)`                                | NOT NULL                        | HMAC-SHA-256 of the normalized email for exact-match lookup                                               |
+| `status`                   | `ENUM('ACTIVE', 'INACTIVE')`                | NOT NULL, default `ACTIVE`      | Employee's active or inactive status                                                                      |
+| `activated_at`             | `DATETIME(6)`                               | NULL                            | Time the profile became active. Historical attendance reporting falls back to `created_at` for older rows |
+| `active_employee_number`   | `VARCHAR(64)`                               | NULL, generated virtual, unique | Employee number while `deleted_at` is NULL                                                                |
+| `active_email_blind_index` | `BINARY(32)`                                | NULL, generated virtual, unique | Email blind index while `deleted_at` is NULL                                                              |
+| `lifecycle_state`          | `ENUM('PROVISIONING', 'READY', 'DELETING')` | NOT NULL, default `READY`       | Tracks a draft awaiting account creation, a completed profile, or a deletion in progress                  |
+
+### `attendance_db`
+
+#### `attendances`
+
+Stores one daily summary per `(employee_id, attendance_date)`. The application uses the earliest check-in and latest check-out from active checkpoints to calculate the effective times and associated file IDs. [Migration](apps/attendance-service/migrations/0001_initial.up.sql) · [Recalculation](apps/attendance-service/src/infrastructure/attendance.repository.ts#L191)
+
+| Column              | MySQL type    | Rules    | Purpose                                                          |
+| ------------------- | ------------- | -------- | ---------------------------------------------------------------- |
+| `id`                | `CHAR(36)`    | PK       | Daily attendance UUID                                            |
+| `employee_id`       | `CHAR(36)`    | NOT NULL | Employee profile ID in `employee_db.employees`                   |
+| `attendance_date`   | `DATE`        | NOT NULL | Local attendance day in Asia/Jakarta                             |
+| `check_in_at`       | `DATETIME(6)` | NULL     | Effective check-in time                                          |
+| `check_out_at`      | `DATETIME(6)` | NULL     | Effective check-out time                                         |
+| `check_in_file_id`  | `CHAR(36)`    | NULL     | File for the effective check-in, referencing `storage_db.files`  |
+| `check_out_file_id` | `CHAR(36)`    | NULL     | File for the effective check-out, referencing `storage_db.files` |
+
+#### `attendance_checkpoints`
+
+Stores individual check-in and check-out events. A `NORMAL` checkpoint requires a photo and can use a given file ID only once across normal checkpoints. `MANUAL` checkpoints are generated by approved corrections and the demo seed. [Initial migration](apps/attendance-service/migrations/0001_initial.up.sql) · [Photo uniqueness migration](apps/attendance-service/migrations/0002_unique_normal_checkpoint_photo.up.sql)
+
+| Column          | MySQL type                      | Rules                                              | Purpose                                                                              |
+| --------------- | ------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `id`            | `CHAR(36)`                      | PK                                                 | Checkpoint UUID                                                                      |
+| `attendance_id` | `CHAR(36)`                      | NOT NULL, FK to `attendances.id`                   | Daily attendance row for this event                                                  |
+| `employee_id`   | `CHAR(36)`                      | NOT NULL                                           | Employee profile ID in `employee_db.employees`                                       |
+| `type`          | `ENUM('CHECK_IN', 'CHECK_OUT')` | NOT NULL                                           | Whether the event records arrival or departure                                       |
+| `captured_at`   | `DATETIME(6)`                   | NOT NULL                                           | Time recorded for the event, including the requested time for an approved correction |
+| `file_id`       | `CHAR(36)`                      | NULL, required for `NORMAL`                        | Photo or correction evidence ID in `storage_db.files`                                |
+| `source`        | `ENUM('NORMAL', 'MANUAL')`      | NOT NULL, default `NORMAL`                         | Standard attendance capture or manual entry                                          |
+| `request_id`    | `VARCHAR(128)`                  | NOT NULL, unique, ASCII with `ascii_bin` collation | Request identifier used to deduplicate checkpoint writes                             |
+
+#### `attendance_corrections`
+
+Stores employee requests to change an attendance day. At least one requested time is required. An approved request adds a manual checkpoint for each supplied time, then recalculates the daily summary. [Migration](apps/attendance-service/migrations/0001_initial.up.sql) · [Applying a correction](apps/attendance-service/src/attendance/correction.service.ts#L388)
+
+| Column                   | MySQL type                                             | Rules                       | Purpose                                                                         |
+| ------------------------ | ------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------- |
+| `id`                     | `CHAR(36)`                                             | PK                          | Correction request UUID                                                         |
+| `employee_id`            | `CHAR(36)`                                             | NOT NULL                    | Profile ID in `employee_db.employees` of the employee requesting the correction |
+| `attendance_date`        | `DATE`                                                 | NOT NULL                    | Local attendance day being corrected                                            |
+| `requested_check_in_at`  | `DATETIME(6)`                                          | NULL                        | Proposed check-in time                                                          |
+| `requested_check_out_at` | `DATETIME(6)`                                          | NULL                        | Proposed check-out time                                                         |
+| `reason`                 | `TEXT`                                                 | NOT NULL                    | Employee's explanation for the correction                                       |
+| `evidence_file_id`       | `CHAR(36)`                                             | NULL                        | Supporting file in `storage_db.files`, if supplied                              |
+| `status`                 | `ENUM('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')` | NOT NULL, default `PENDING` | Review state of the request                                                     |
+| `reviewed_by`            | `CHAR(36)`                                             | NULL                        | Admin user ID that reviewed the request                                         |
+| `reviewed_at`            | `DATETIME(6)`                                          | NULL                        | Time of the admin review                                                        |
+| `rejection_reason`       | `TEXT`                                                 | NULL                        | Admin's explanation when the request is rejected                                |
+
+#### `attendance_audit_logs`
+
+Stores the history of attendance and correction actions. Each entry references an attendance row, a correction, or both. [Migration](apps/attendance-service/migrations/0001_initial.up.sql)
+
+| Column          | MySQL type    | Rules                                   | Purpose                                                            |
+| --------------- | ------------- | --------------------------------------- | ------------------------------------------------------------------ |
+| `id`            | `CHAR(36)`    | PK                                      | Attendance audit entry UUID                                        |
+| `attendance_id` | `CHAR(36)`    | NULL, FK to `attendances.id`            | Attendance row affected by the action                              |
+| `correction_id` | `CHAR(36)`    | NULL, FK to `attendance_corrections.id` | Correction affected by the action                                  |
+| `actor_id`      | `CHAR(36)`    | NULL                                    | User ID that performed the action                                  |
+| `action`        | `VARCHAR(64)` | NOT NULL                                | Event name such as `CHECKPOINT_RECORDED` or `CORRECTION_SUBMITTED` |
+| `before_data`   | `JSON`        | NULL                                    | Event-specific data before the action, when available              |
+| `after_data`    | `JSON`        | NULL                                    | Event-specific data after the action, when available               |
+
+#### `work_schedules`
+
+Stores the global work schedule by effective date. The application selects the newest schedule effective on or before the attendance day. The start time must precede the end time. The migration seeds an 08:00–17:00 default. [Initial migration](apps/attendance-service/migrations/0001_initial.up.sql) · [Default schedule migration](apps/attendance-service/migrations/0003_default_work_schedule.up.sql)
+
+| Column           | MySQL type    | Rules                            | Purpose                                   |
+| ---------------- | ------------- | -------------------------------- | ----------------------------------------- |
+| `id`             | `CHAR(36)`    | PK                               | Schedule UUID                             |
+| `start_time`     | `TIME`        | NOT NULL                         | Local workday start used for punctuality  |
+| `end_time`       | `TIME`        | NOT NULL                         | Local workday end                         |
+| `timezone`       | `VARCHAR(64)` | NOT NULL, default `Asia/Jakarta` | Schedule time zone identifier             |
+| `effective_from` | `DATE`        | NOT NULL, unique                 | First local day governed by this schedule |
+
+### `storage_db`
+
+#### `files`
+
+Stores photo and evidence metadata in MySQL. The image bytes live in the private MinIO bucket. [Migration](apps/storage-service/migrations/0001_initial.up.sql) · [Upload and confirmation](apps/storage-service/src/storage/storage.service.ts#L76)
+
+| Column         | MySQL type                                             | Rules                                              | Purpose                                                            |
+| -------------- | ------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------ |
+| `id`           | `CHAR(36)`                                             | PK                                                 | File UUID used by the API and Attendance Service                   |
+| `owner_id`     | `CHAR(36)`                                             | NOT NULL                                           | Employee profile ID in `employee_db.employees` that owns the file  |
+| `purpose`      | `ENUM('CHECK_IN', 'CHECK_OUT', 'CORRECTION_EVIDENCE')` | NOT NULL                                           | Intended use of the file                                           |
+| `object_key`   | `VARCHAR(1024)`                                        | NOT NULL, unique, ASCII with `ascii_bin` collation | Object key in the MinIO bucket                                     |
+| `mime_type`    | `VARCHAR(127)`                                         | NOT NULL, ASCII with `ascii_bin` collation         | Declared image media type, verified when the upload is confirmed   |
+| `size_bytes`   | `INT UNSIGNED`                                         | NOT NULL                                           | Declared file size in bytes, verified when the upload is confirmed |
+| `status`       | `ENUM('PENDING', 'READY')`                             | NOT NULL, default `PENDING`                        | Whether Storage Service has confirmed the upload                   |
+| `confirmed_at` | `DATETIME(6)`                                          | NULL                                               | Time the upload was verified and marked `READY`                    |
+
+### `_schema_migrations` in each schema
+
+The migration runner tracks applied versions in each of the four schemas. [Migration runner](infra/mysql/migrate.sh)
+
+| Column       | MySQL type     | Rules                                      | Purpose                                         |
+| ------------ | -------------- | ------------------------------------------ | ----------------------------------------------- |
+| `version`    | `VARCHAR(128)` | PK, ASCII with `ascii_bin` collation       | Migration filename without the `.up.sql` suffix |
+| `checksum`   | `CHAR(64)`     | NOT NULL, ASCII with `ascii_bin` collation | SHA-256 digest of the applied up migration      |
+| `applied_at` | `DATETIME(6)`  | NOT NULL, default `CURRENT_TIMESTAMP(6)`   | Time the version was recorded as applied        |
 
 ## Verification and known limitations
 

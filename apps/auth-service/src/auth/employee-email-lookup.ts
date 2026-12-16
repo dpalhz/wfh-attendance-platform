@@ -4,8 +4,12 @@ import { RpcException, type ClientGrpc } from "@nestjs/microservices";
 import { grpcServices, requestIdHeader } from "@wfh/contracts";
 import type { ResolveEmployeeEmailRequest } from "@wfh/contracts/generated/employee/v1/ResolveEmployeeEmailRequest";
 import type { ResolveEmployeeEmailResponse__Output } from "@wfh/contracts/generated/employee/v1/ResolveEmployeeEmailResponse";
-import { setEmployeeAuthKey } from "@wfh/runtime";
-import { firstValueFrom, type Observable } from "rxjs";
+import {
+  callGrpc,
+  setEmployeeAuthKey,
+  throwIfRequestCancelled,
+} from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import { loginConfig } from "../config";
 
 interface EmployeeRpc {
@@ -30,13 +34,12 @@ export class EmployeeEmailLookup {
       metadata.set(requestIdHeader, requestId);
     }
     try {
-      const result = await firstValueFrom(
-        rpc.resolveEmployeeEmail({ email }, metadata, {
-          deadline: Date.now() + loginConfig.rpcTimeoutMs,
-        }),
+      const result = await callGrpc(loginConfig.rpcTimeoutMs, (options) =>
+        rpc.resolveEmployeeEmail({ email }, metadata, options),
       );
       return result.employeeId;
     } catch {
+      throwIfRequestCancelled();
       throw new RpcException({
         code: status.UNAVAILABLE,
         message: "Employee email lookup unavailable.",

@@ -13,8 +13,7 @@ import type { Correction } from "@wfh/contracts/generated/attendance/v1/Correcti
 import type { ListCorrectionsRequest__Output } from "@wfh/contracts/generated/attendance/v1/ListCorrectionsRequest";
 import type { ReviewCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/ReviewCorrectionRequest";
 import type { SubmitCorrectionRequest__Output } from "@wfh/contracts/generated/attendance/v1/SubmitCorrectionRequest";
-import { listPage } from "@wfh/runtime";
-import type { PoolConnection } from "mysql2/promise";
+import { listPage, type MysqlExecutor } from "@wfh/runtime";
 import { attendanceConfig } from "../config";
 import { AttendanceRepository } from "../infrastructure/attendance.repository";
 import {
@@ -379,7 +378,7 @@ export class CorrectionService {
   }
 
   private async appendManualCheckpoints(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     row: CorrectionRow,
     actorId: string,
   ) {

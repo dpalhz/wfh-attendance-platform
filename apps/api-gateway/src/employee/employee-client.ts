@@ -18,7 +18,8 @@ import type { GetEmployeeIdentitiesResponse__Output } from "@wfh/contracts/gener
 import type { ListEmployeesRequest } from "@wfh/contracts/generated/employee/v1/ListEmployeesRequest";
 import type { ListEmployeesResponse__Output } from "@wfh/contracts/generated/employee/v1/ListEmployeesResponse";
 import type { UpdateEmployeeRequest } from "@wfh/contracts/generated/employee/v1/UpdateEmployeeRequest";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
@@ -135,10 +136,8 @@ export class EmployeeClient {
     const metadata = new Metadata();
     metadata.set(requestIdHeader, getRequestId(request));
     metadata.set(authorizationHeader, `Bearer ${request.auth.accessToken}`);
-    return firstValueFrom(
-      call(rpc, metadata, {
-        deadline: Date.now() + gatewayConfig.grpcTimeoutMs,
-      }),
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+      call(rpc, metadata, options),
     );
   }
 }

@@ -13,8 +13,8 @@ import type { EmployeeCredentials__Output } from "@wfh/contracts/generated/auth/
 import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { ProvisionEmployeeAccountRequest } from "@wfh/contracts/generated/auth/v1/ProvisionEmployeeAccountRequest";
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
-import { setEmployeeAuthKey } from "@wfh/runtime";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc, setEmployeeAuthKey } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import { employeeConfig } from "../config";
 import { employeeError } from "./employee-errors";
 
@@ -146,10 +146,8 @@ export class AuthPeer {
       metadata.set(requestIdHeader, requestId);
     }
     try {
-      return await firstValueFrom(
-        call(rpc, metadata, {
-          deadline: Date.now() + employeeConfig.rpcTimeoutMs,
-        }),
+      return await callGrpc(employeeConfig.rpcTimeoutMs, (options) =>
+        call(rpc, metadata, options),
       );
     } catch (error) {
       if (

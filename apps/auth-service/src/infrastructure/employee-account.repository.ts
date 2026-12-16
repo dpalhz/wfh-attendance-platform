@@ -1,10 +1,7 @@
+import type { MysqlExecutor } from "@wfh/runtime";
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type {
-  PoolConnection,
-  ResultSetHeader,
-  RowDataPacket,
-} from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { AuthRepository } from "./auth.repository";
 
 export interface ProvisioningRow extends RowDataPacket {
@@ -25,7 +22,7 @@ export class EmployeeAccountRepository {
   constructor(private readonly authRepository: AuthRepository) {}
 
   async lockProvisioning(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     operationId: string,
     employeeId: string,
     actorId?: string,
@@ -46,7 +43,7 @@ export class EmployeeAccountRepository {
   }
 
   async createUser(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     input: {
       id: string;
       employeeId: string;
@@ -75,7 +72,7 @@ export class EmployeeAccountRepository {
   }
 
   async cancel(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     operationId: string,
     userId: string | null,
   ) {
@@ -89,7 +86,7 @@ export class EmployeeAccountRepository {
   }
 
   async deactivate(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     employeeId: string,
     actorId: string | null,
   ) {
@@ -100,7 +97,7 @@ export class EmployeeAccountRepository {
   }
 
   async lockAccount(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     employeeId: string,
   ): Promise<EmployeeAccountRow | null> {
     const [rows] = await connection.execute<EmployeeAccountRow[]>(
@@ -112,7 +109,7 @@ export class EmployeeAccountRepository {
   }
 
   async recordAudit(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     userId: string,
     actorId: string | null,
     action: "PASSWORD_RESET" | "DEACTIVATED",
@@ -124,7 +121,7 @@ export class EmployeeAccountRepository {
   }
 
   private async disableUser(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     userId: string,
     actorId: string | null,
   ) {

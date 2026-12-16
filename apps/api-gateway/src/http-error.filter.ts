@@ -62,6 +62,8 @@ export class HttpErrorFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
+    if (response.destroyed) return;
+
     const requestId = getRequestId(request);
     const { httpStatus, code } = resolveError(error);
 

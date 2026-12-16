@@ -1,13 +1,40 @@
 import type { OnApplicationShutdown, Provider } from "@nestjs/common";
-import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
+import {
+  createPool,
+  type FieldPacket,
+  type Pool,
+  type PoolConnection,
+  type QueryResult,
+} from "mysql2/promise";
 import { loadConfig } from "./config";
+import { throwIfRequestCancelled } from "./request-cancellation";
 
-export class MysqlDatabase implements OnApplicationShutdown {
+type SqlValues = Parameters<PoolConnection["execute"]>[1];
+
+export interface MysqlExecutor {
+  execute<T extends QueryResult>(
+    sql: string,
+    values?: SqlValues,
+  ): Promise<[T, FieldPacket[]]>;
+}
+
+async function execute<T extends QueryResult>(
+  connection: MysqlExecutor,
+  sql: string,
+  values?: SqlValues,
+) {
+  throwIfRequestCancelled();
+  const result = await connection.execute<T>(sql, values);
+  throwIfRequestCancelled();
+  return result;
+}
+
+export class MysqlDatabase implements OnApplicationShutdown, MysqlExecutor {
   private connectionPool?: Pool;
 
   constructor(private readonly compiledDirectory: string) {}
 
-  get pool(): Pool {
+  private get pool(): Pool {
     if (this.connectionPool) {
       return this.connectionPool;
     }
@@ -47,18 +74,41 @@ export class MysqlDatabase implements OnApplicationShutdown {
     await this.connectionPool?.end();
   }
 
-  async transaction<T>(
-    work: (connection: PoolConnection) => Promise<T>,
-  ): Promise<T> {
+  async execute<T extends QueryResult>(sql: string, values?: SqlValues) {
+    throwIfRequestCancelled();
     const connection = await this.pool.getConnection();
     try {
+      return await execute<T>(connection, sql, values);
+    } finally {
+      connection.release();
+    }
+  }
+
+  async transaction<T>(
+    work: (connection: MysqlExecutor) => Promise<T>,
+  ): Promise<T> {
+    throwIfRequestCancelled();
+    const connection = await this.pool.getConnection();
+    try {
+      throwIfRequestCancelled();
       await connection.beginTransaction();
-      const result = await work(connection);
-      await connection.commit();
-      return result;
-    } catch (error) {
-      await connection.rollback();
-      throw error;
+      try {
+        throwIfRequestCancelled();
+        const result = await work({
+          execute: (sql, values) => execute(connection, sql, values),
+        });
+        throwIfRequestCancelled();
+        await connection.commit();
+        return result;
+      } catch (error) {
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          connection.destroy();
+          throw rollbackError;
+        }
+        throw error;
+      }
     } finally {
       connection.release();
     }

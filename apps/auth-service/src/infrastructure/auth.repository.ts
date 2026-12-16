@@ -1,10 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { MysqlDatabase } from "@wfh/runtime";
-import type {
-  PoolConnection,
-  ResultSetHeader,
-  RowDataPacket,
-} from "mysql2/promise";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 export interface UserRow extends RowDataPacket {
   id: string;
@@ -32,7 +28,7 @@ export class AuthRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
   async findUserByUsername(username: string): Promise<UserRow | null> {
-    const [rows] = await this.database.pool.execute<UserRow[]>(
+    const [rows] = await this.database.execute<UserRow[]>(
       `SELECT ${userFields}
        FROM users u
        WHERE u.username = ? AND u.deleted_at IS NULL`,
@@ -43,7 +39,7 @@ export class AuthRepository {
   }
 
   async findEmployeeUser(employeeId: string): Promise<UserRow | null> {
-    const [rows] = await this.database.pool.execute<UserRow[]>(
+    const [rows] = await this.database.execute<UserRow[]>(
       `SELECT ${userFields} FROM users u
        WHERE u.employee_id = ? AND u.role = 'EMPLOYEE' AND u.deleted_at IS NULL`,
       [employeeId],
@@ -54,7 +50,7 @@ export class AuthRepository {
   async findActiveRefreshToken(
     tokenHash: Buffer,
   ): Promise<RefreshTokenRow | null> {
-    const [rows] = await this.database.pool.execute<RefreshTokenRow[]>(
+    const [rows] = await this.database.execute<RefreshTokenRow[]>(
       `SELECT id, user_id AS userId, expires_at AS expiresAt
        FROM refresh_tokens
        WHERE token_hash = ? AND revoked_at IS NULL AND deleted_at IS NULL
@@ -69,9 +65,9 @@ export class AuthRepository {
     userId: string,
     sessionId: string,
     sessionVersion: number,
-    connection?: PoolConnection,
+    connection?: MysqlExecutor,
   ): Promise<UserRow | null> {
-    const executor = connection ?? this.database.pool;
+    const executor = connection ?? this.database;
     const [rows] = await executor.execute<UserRow[]>(
       `SELECT ${userFields}
        FROM users u
@@ -86,7 +82,7 @@ export class AuthRepository {
   }
 
   async lockActiveUser(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     userId: string,
   ): Promise<UserRow | null> {
     const [rows] = await connection.execute<UserRow[]>(
@@ -100,7 +96,7 @@ export class AuthRepository {
   }
 
   async insertSession(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     sessionId: string,
     userId: string,
     tokenHash: Buffer,
@@ -114,7 +110,7 @@ export class AuthRepository {
   }
 
   async rotateSession(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     sessionId: string,
     userId: string,
     currentHash: Buffer,
@@ -132,7 +128,7 @@ export class AuthRepository {
   }
 
   async revokeRefreshToken(tokenHash: Buffer) {
-    await this.database.pool.execute(
+    await this.database.execute(
       `UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(6), updated_by = user_id
        WHERE token_hash = ? AND revoked_at IS NULL AND deleted_at IS NULL`,
       [tokenHash],
@@ -140,7 +136,7 @@ export class AuthRepository {
   }
 
   async updatePassword(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     userId: string,
     nextHash: string,
     options: { actorId: string; mustChangePassword: boolean },
@@ -155,7 +151,7 @@ export class AuthRepository {
   }
 
   async revokeUserSessions(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     userId: string,
     actorId: string | null,
   ) {
@@ -166,7 +162,7 @@ export class AuthRepository {
     );
   }
 
-  transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+  transaction<T>(work: (connection: MysqlExecutor) => Promise<T>): Promise<T> {
     return this.database.transaction(work);
   }
 }

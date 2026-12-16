@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { CorrectionStatus } from "@wfh/contracts";
-import { MysqlDatabase } from "@wfh/runtime";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
+import type { RowDataPacket } from "mysql2/promise";
 import { attendanceConfig } from "../config";
 import { addEmployeeListPredicates } from "./employee-list-predicates";
 
@@ -49,11 +49,9 @@ export class CorrectionRepository {
 
   async find(
     id: string,
-    connection?: PoolConnection,
+    connection?: MysqlExecutor,
   ): Promise<CorrectionRow | null> {
-    const [rows] = await (connection ?? this.database.pool).execute<
-      CorrectionRow[]
-    >(
+    const [rows] = await (connection ?? this.database).execute<CorrectionRow[]>(
       `SELECT ${fields} FROM attendance_corrections
        WHERE id = ? AND deleted_at IS NULL ${connection ? "FOR UPDATE" : ""}`,
       [id],
@@ -62,7 +60,7 @@ export class CorrectionRepository {
   }
 
   async insert(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     input: CorrectionInput & {
       id: string;
       employeeId: string;
@@ -89,7 +87,7 @@ export class CorrectionRepository {
   }
 
   async updateDecision(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     input: {
       id: string;
       status: Exclude<CorrectionStatus, "PENDING">;
@@ -115,7 +113,7 @@ export class CorrectionRepository {
   }
 
   async findDecision(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
   ): Promise<DecisionAudit | null> {
     const [rows] = await connection.execute<DecisionAudit[]>(

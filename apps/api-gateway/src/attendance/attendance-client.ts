@@ -20,7 +20,8 @@ import type { ReviewCorrectionRequest } from "@wfh/contracts/generated/attendanc
 import type { SetScheduleRequest } from "@wfh/contracts/generated/attendance/v1/SetScheduleRequest";
 import type { SubmitCorrectionRequest } from "@wfh/contracts/generated/attendance/v1/SubmitCorrectionRequest";
 import type { WorkSchedule__Output } from "@wfh/contracts/generated/attendance/v1/WorkSchedule";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
@@ -146,10 +147,8 @@ export class AttendanceClient {
     const metadata = new Metadata();
     metadata.set(requestIdHeader, getRequestId(request));
     metadata.set(authorizationHeader, `Bearer ${request.auth.accessToken}`);
-    return firstValueFrom(
-      call(rpc, metadata, {
-        deadline: Date.now() + gatewayConfig.grpcTimeoutMs,
-      }),
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+      call(rpc, metadata, options),
     );
   }
 }

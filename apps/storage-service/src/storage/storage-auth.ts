@@ -13,7 +13,8 @@ import type { AttendancePhotoRequest } from "@wfh/contracts/generated/attendance
 import type { CorrectionEvidenceRequest } from "@wfh/contracts/generated/attendance/v1/CorrectionEvidenceRequest";
 import type { Identity__Output } from "@wfh/contracts/generated/auth/v1/Identity";
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import { storageConfig } from "../config";
 import { storageError } from "./storage-errors";
 
@@ -102,9 +103,7 @@ export class StorageAuth {
     call: (options: CallOptions) => Observable<T>,
   ): Promise<T> {
     try {
-      return await firstValueFrom(
-        call({ deadline: Date.now() + storageConfig.authTimeoutMs }),
-      );
+      return await callGrpc(storageConfig.authTimeoutMs, call);
     } catch (error) {
       if (
         error instanceof Error &&

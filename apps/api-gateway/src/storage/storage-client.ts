@@ -13,7 +13,8 @@ import type { FileRequest } from "@wfh/contracts/generated/storage/v1/FileReques
 import type { PresignUploadRequest } from "@wfh/contracts/generated/storage/v1/PresignUploadRequest";
 import type { PresignedDownload__Output } from "@wfh/contracts/generated/storage/v1/PresignedDownload";
 import type { PresignedUpload__Output } from "@wfh/contracts/generated/storage/v1/PresignedUpload";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { gatewayConfig } from "../config";
 import { getRequestId } from "../request-logging";
@@ -100,10 +101,8 @@ export class StorageClient {
     const metadata = new Metadata();
     metadata.set(requestIdHeader, getRequestId(request));
     metadata.set(authorizationHeader, `Bearer ${request.auth.accessToken}`);
-    return firstValueFrom(
-      call(rpc, metadata, {
-        deadline: Date.now() + gatewayConfig.grpcTimeoutMs,
-      }),
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+      call(rpc, metadata, options),
     );
   }
 }

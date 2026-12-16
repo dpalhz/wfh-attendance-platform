@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { MysqlDatabase } from "@wfh/runtime";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
 import { randomUUID } from "node:crypto";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import type { RowDataPacket } from "mysql2/promise";
 
 interface ScheduleRow extends RowDataPacket {
   startTime: string;
@@ -15,7 +15,7 @@ export class ScheduleRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
   async findEffective(date: string): Promise<ScheduleRow | undefined> {
-    const [rows] = await this.database.pool.execute<ScheduleRow[]>(
+    const [rows] = await this.database.execute<ScheduleRow[]>(
       `SELECT LEFT(start_time, 5) AS startTime, LEFT(end_time, 5) AS endTime,
               timezone, effective_from AS effectiveFrom
        FROM work_schedules
@@ -26,12 +26,12 @@ export class ScheduleRepository {
     return rows[0];
   }
 
-  transaction<T>(work: (connection: PoolConnection) => Promise<T>) {
+  transaction<T>(work: (connection: MysqlExecutor) => Promise<T>) {
     return this.database.transaction(work);
   }
 
   async save(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     input: Pick<
       ScheduleRow,
       "startTime" | "endTime" | "timezone" | "effectiveFrom"

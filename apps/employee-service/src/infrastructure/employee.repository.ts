@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { MysqlDatabase } from "@wfh/runtime";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
+import type { RowDataPacket } from "mysql2/promise";
 
 export type EmployeeStatus = "ACTIVE" | "INACTIVE";
 export type EmployeeLifecycle = "PROVISIONING" | "READY" | "DELETING";
@@ -49,7 +49,7 @@ export class EmployeeRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
   async findByEmailBlindIndex(blindIndex: Buffer): Promise<EmployeeRow | null> {
-    const [rows] = await this.database.pool.execute<EmployeeRow[]>(
+    const [rows] = await this.database.execute<EmployeeRow[]>(
       `SELECT ${fields} FROM employees WHERE active_email_blind_index = ? AND ${visible}`,
       [blindIndex],
     );
@@ -58,7 +58,7 @@ export class EmployeeRepository {
   }
 
   async findById(id: string): Promise<EmployeeRow | null> {
-    const [rows] = await this.database.pool.execute<EmployeeRow[]>(
+    const [rows] = await this.database.execute<EmployeeRow[]>(
       `SELECT ${fields} FROM employees WHERE id = ? AND ${visible}`,
       [id],
     );
@@ -110,7 +110,7 @@ export class EmployeeRepository {
 
   async searchEmployeeIds(search: string) {
     const pattern = searchPattern(search);
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       (RowDataPacket & { id: string })[]
     >(
       `SELECT id FROM employees
@@ -121,7 +121,7 @@ export class EmployeeRepository {
   }
 
   async identities(ids: string[]) {
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       (RowDataPacket & {
         employeeId: string;
         employeeNumber: string;
@@ -137,7 +137,7 @@ export class EmployeeRepository {
   }
 
   async insertDraft(id: string, actorId: string, input: EmployeeWrite) {
-    await this.database.pool.execute(
+    await this.database.execute(
       `INSERT INTO employees (id, employee_number, full_name, email_encrypted, email_blind_index,
           status, lifecycle_state, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, 'INACTIVE', 'PROVISIONING', ?, ?)`,
@@ -154,7 +154,7 @@ export class EmployeeRepository {
   }
 
   async lock(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
   ): Promise<EmployeeRow | null> {
     const [rows] = await connection.execute<EmployeeRow[]>(
@@ -164,7 +164,7 @@ export class EmployeeRepository {
     return rows[0] ?? null;
   }
 
-  async markReady(connection: PoolConnection, id: string, actorId: string) {
+  async markReady(connection: MysqlExecutor, id: string, actorId: string) {
     await connection.execute(
       `UPDATE employees SET lifecycle_state = 'READY', status = 'ACTIVE',
               activated_at = UTC_TIMESTAMP(6), updated_by = ? WHERE id = ?`,
@@ -174,7 +174,7 @@ export class EmployeeRepository {
 
   async eligibilityWindows(dateFrom: string, dateTo: string, timezone: string) {
     // Historical employees predate activated_at. Their creation timestamp is the earliest known start.
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       (RowDataPacket & {
         employeeId: string;
         firstDay: string;
@@ -199,7 +199,7 @@ export class EmployeeRepository {
   }
 
   async update(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
     actorId: string,
     input: EmployeeWrite,
@@ -219,7 +219,7 @@ export class EmployeeRepository {
   }
 
   async requestDeletion(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
     actorId: string,
   ) {
@@ -230,7 +230,7 @@ export class EmployeeRepository {
   }
 
   async softDelete(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
     actorId: string | null,
   ) {
@@ -242,7 +242,7 @@ export class EmployeeRepository {
   }
 
   async staleOperations(staleAfterSeconds: number, limit: number) {
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       ({
         id: string;
         lifecycleState: Exclude<EmployeeLifecycle, "READY">;
@@ -257,7 +257,7 @@ export class EmployeeRepository {
     return rows;
   }
 
-  transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+  transaction<T>(work: (connection: MysqlExecutor) => Promise<T>): Promise<T> {
     return this.database.transaction(work);
   }
 }

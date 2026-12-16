@@ -9,7 +9,8 @@ import {
   type HealthResponse,
   type ServiceName,
 } from "@wfh/contracts";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import { gatewayConfig } from "./config";
 
 interface HealthClient {
@@ -36,7 +37,6 @@ export class HealthService {
   async checkReadiness(requestId: string, service?: ServiceName) {
     const metadata = new Metadata();
     metadata.set(requestIdHeader, requestId);
-    const options = { deadline: Date.now() + gatewayConfig.grpcTimeoutMs };
     const services = service ? [service] : serviceNames;
 
     return Promise.all(
@@ -45,7 +45,9 @@ export class HealthService {
           grpcServices[name].service,
         );
 
-        return firstValueFrom(client.checkHealth({}, metadata, options));
+        return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+          client.checkHealth({}, metadata, options),
+        );
       }),
     );
   }

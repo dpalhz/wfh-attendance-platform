@@ -10,6 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { status } from "@grpc/grpc-js";
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
+import { requestSignal, throwIfRequestCancelled } from "@wfh/runtime";
 import { storageConfig } from "../config";
 import {
   imageTrailer,
@@ -117,6 +118,7 @@ export class ObjectStorage implements OnApplicationShutdown {
         if (!end.equals(trailer)) throw uploadMismatch();
       }
     } catch (error) {
+      throwIfRequestCancelled();
       const code =
         error instanceof S3ServiceException
           ? error.$metadata.httpStatusCode
@@ -179,7 +181,12 @@ export class ObjectStorage implements OnApplicationShutdown {
   }
 
   private timeout() {
-    return { abortSignal: AbortSignal.timeout(storageConfig.objectTimeoutMs) };
+    throwIfRequestCancelled();
+    const timeout = AbortSignal.timeout(storageConfig.objectTimeoutMs);
+    const signal = requestSignal();
+    return {
+      abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    };
   }
 
   private browserClient() {

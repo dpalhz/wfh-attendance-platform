@@ -9,7 +9,8 @@ import type { LogoutRequest } from "@wfh/contracts/generated/auth/v1/LogoutReque
 import type { RefreshRequest } from "@wfh/contracts/generated/auth/v1/RefreshRequest";
 import type { Session__Output } from "@wfh/contracts/generated/auth/v1/Session";
 import type { ValidateSessionRequest } from "@wfh/contracts/generated/auth/v1/ValidateSessionRequest";
-import { firstValueFrom, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import type { Observable } from "rxjs";
 import { gatewayConfig } from "../config";
 
 interface AuthRpc {
@@ -85,7 +86,8 @@ export class AuthClient {
     const rpc = this.client.getService<AuthRpc>(grpcServices.auth.service);
     const metadata = new Metadata();
     metadata.set(requestIdHeader, requestId);
-    const options = { deadline: Date.now() + gatewayConfig.grpcTimeoutMs };
-    return firstValueFrom(call(rpc, metadata, options));
+    return callGrpc(gatewayConfig.grpcTimeoutMs, (options) =>
+      call(rpc, metadata, options),
+    );
   }
 }

@@ -16,7 +16,8 @@ import type { SearchEmployeeIdsRequest } from "@wfh/contracts/generated/employee
 import type { SearchEmployeeIdsResponse__Output } from "@wfh/contracts/generated/employee/v1/SearchEmployeeIdsResponse";
 import type { File__Output } from "@wfh/contracts/generated/storage/v1/File";
 import type { FileRequest } from "@wfh/contracts/generated/storage/v1/FileRequest";
-import { firstValueFrom, reduce, type Observable } from "rxjs";
+import { callGrpc } from "@wfh/runtime";
+import { reduce, type Observable } from "rxjs";
 import { attendanceConfig } from "../config";
 import { attendanceError } from "./attendance-errors";
 
@@ -143,9 +144,7 @@ export class AttendancePeers {
     call: (options: CallOptions) => Observable<T>,
   ): Promise<T> {
     try {
-      return await firstValueFrom(
-        call({ deadline: Date.now() + attendanceConfig.rpcTimeoutMs }),
-      );
+      return await callGrpc(attendanceConfig.rpcTimeoutMs, call);
     } catch (error) {
       if (
         error instanceof Error &&

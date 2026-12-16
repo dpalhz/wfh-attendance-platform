@@ -9,5 +9,17 @@ export {
   readGrpcServiceConfig,
   startGrpcService,
 } from "./grpc";
-export { MysqlDatabase, provideMysqlDatabase } from "./mysql";
+export {
+  MysqlDatabase,
+  provideMysqlDatabase,
+  type MysqlExecutor,
+} from "./mysql";
 export { listPage } from "./pagination";
+export {
+  callGrpc,
+  RequestCancelledError,
+  requestSignal,
+  throwIfRequestCancelled,
+  withRequestCancellation,
+  withoutRequestCancellation,
+} from "./request-cancellation";

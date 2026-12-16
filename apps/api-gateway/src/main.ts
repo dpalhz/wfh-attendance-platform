@@ -4,11 +4,13 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { gatewayConfig } from "./config";
 import { HttpErrorFilter } from "./http-error.filter";
+import { requestCancellation } from "./request-cancellation";
 import { requestLogging } from "./request-logging";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.use(requestLogging(gatewayConfig.serviceName, gatewayConfig.logLevel));
+  app.use(requestCancellation);
   app.enableCors({
     origin: gatewayConfig.webOrigin,
     credentials: true,

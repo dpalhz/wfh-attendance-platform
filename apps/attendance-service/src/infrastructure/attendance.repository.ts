@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { AttendanceStatus, Punctuality } from "@wfh/contracts";
 import type { DailyAttendanceCounts__Output } from "@wfh/contracts/generated/attendance/v1/DailyAttendanceCounts";
 import type { EmployeeEligibilityWindow__Output } from "@wfh/contracts/generated/common/v1/EmployeeEligibilityWindow";
-import { MysqlDatabase } from "@wfh/runtime";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
+import type { RowDataPacket } from "mysql2/promise";
 import { attendanceConfig } from "../config";
 import { addEmployeeListPredicates } from "./employee-list-predicates";
 
@@ -99,7 +99,7 @@ export class AttendanceRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
   async effectivePhoto(attendanceId: string, kind: CheckpointKind) {
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       (RowDataPacket & {
         ownerId: string;
         fileId: string;
@@ -121,7 +121,7 @@ export class AttendanceRepository {
   async findRecordedCheckpoint(
     requestId: string,
   ): Promise<RecordedCheckpoint | null> {
-    const [rows] = await this.database.pool.execute<RecordedCheckpoint[]>(
+    const [rows] = await this.database.execute<RecordedCheckpoint[]>(
       `SELECT ${fields}, c.type AS checkpointKind, c.file_id AS fileId
        FROM attendance_checkpoints c
        JOIN attendances a ON a.id = c.attendance_id
@@ -135,11 +135,9 @@ export class AttendanceRepository {
   async findByEmployeeDate(
     employeeId: string,
     date: string,
-    connection?: PoolConnection,
+    connection?: MysqlExecutor,
   ): Promise<AttendanceRow | null> {
-    const [rows] = await (connection ?? this.database.pool).execute<
-      AttendanceRow[]
-    >(
+    const [rows] = await (connection ?? this.database).execute<AttendanceRow[]>(
       `SELECT ${fields} FROM attendances a
        WHERE a.employee_id = ? AND a.attendance_date = ? AND a.deleted_at IS NULL
        ${connection ? "FOR UPDATE" : ""}`,
@@ -150,7 +148,7 @@ export class AttendanceRepository {
   }
 
   async lockDay(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     employeeId: string,
     date: string,
     actorId: string,
@@ -165,7 +163,7 @@ export class AttendanceRepository {
   }
 
   async appendCheckpoint(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     attendanceId: string,
     checkpoint: NormalCheckpoint | ManualCheckpoint,
   ) {
@@ -189,7 +187,7 @@ export class AttendanceRepository {
   }
 
   async recalculate(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     attendance: AttendanceRow,
     actorId: string,
   ) {
@@ -242,7 +240,7 @@ export class AttendanceRepository {
   }
 
   async appendAudit(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     input: {
       attendanceId?: string;
       correctionId?: string;
@@ -319,7 +317,7 @@ export class AttendanceRepository {
     dateTo: string,
     windows: EmployeeEligibilityWindow__Output[],
   ) {
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       (RowDataPacket & DailyAttendanceCounts__Output)[]
     >(
       `WITH daily_rows AS (
@@ -348,7 +346,7 @@ export class AttendanceRepository {
     return rows;
   }
 
-  transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+  transaction<T>(work: (connection: MysqlExecutor) => Promise<T>): Promise<T> {
     return this.database.transaction(work);
   }
 }

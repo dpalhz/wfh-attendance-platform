@@ -20,6 +20,7 @@ import {
   isMonthDateRange,
   listPage,
   requireEmployeeAuthKey,
+  withoutRequestCancellation,
 } from "@wfh/runtime";
 import { isEmail } from "class-validator";
 import { employeeConfig } from "../config";
@@ -162,7 +163,10 @@ export class EmployeeService
     } catch (error) {
       if (provisioningStarted) {
         try {
-          await this.cancelDraft(id, authorization.requestId);
+          // Auth may have committed before the caller disconnected.
+          await withoutRequestCancellation(() =>
+            this.cancelDraft(id, authorization.requestId),
+          );
         } catch {
           this.logger.warn("Employee provisioning cleanup will be retried.");
         }
@@ -366,7 +370,10 @@ export class EmployeeService
         await this.repository.requestDeletion(connection, id, actorId);
       }
     });
-    await this.finishDeletion(id, authorization.requestId);
+    // Complete the deletion once the intent is committed.
+    await withoutRequestCancellation(() =>
+      this.finishDeletion(id, authorization.requestId),
+    );
   }
 
   async resetPassword(rawId: string, metadata: Metadata) {

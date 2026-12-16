@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { StoragePurpose } from "@wfh/contracts";
-import { MysqlDatabase } from "@wfh/runtime";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { MysqlDatabase, type MysqlExecutor } from "@wfh/runtime";
+import type { RowDataPacket } from "mysql2/promise";
 
 export interface StorageFileRow extends RowDataPacket {
   id: string;
@@ -25,7 +25,7 @@ export class StorageRepository {
   constructor(private readonly database: MysqlDatabase) {}
 
   async insertPending(file: PendingFile, actorId: string) {
-    await this.database.pool.execute(
+    await this.database.execute(
       `INSERT INTO files (id, owner_id, purpose, object_key, mime_type, size_bytes, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -44,9 +44,9 @@ export class StorageRepository {
   async findOwnedFile(
     id: string,
     ownerId: string,
-    connection?: PoolConnection,
+    connection?: MysqlExecutor,
   ): Promise<StorageFileRow | null> {
-    const [rows] = await (connection ?? this.database.pool).execute<
+    const [rows] = await (connection ?? this.database).execute<
       StorageFileRow[]
     >(
       `SELECT ${fields} FROM files
@@ -58,7 +58,7 @@ export class StorageRepository {
     return rows[0] ?? null;
   }
 
-  async markReady(connection: PoolConnection, id: string, actorId: string) {
+  async markReady(connection: MysqlExecutor, id: string, actorId: string) {
     await connection.execute(
       `UPDATE files SET status = 'READY', confirmed_at = UTC_TIMESTAMP(6),
           updated_by = ? WHERE id = ?`,
@@ -67,7 +67,7 @@ export class StorageRepository {
   }
 
   async expiredPendingIds(retentionSeconds: number, limit: number) {
-    const [rows] = await this.database.pool.execute<
+    const [rows] = await this.database.execute<
       ({ id: string } & RowDataPacket)[]
     >(
       `SELECT id FROM files
@@ -80,7 +80,7 @@ export class StorageRepository {
   }
 
   async lockExpiredPending(
-    connection: PoolConnection,
+    connection: MysqlExecutor,
     id: string,
     retentionSeconds: number,
   ) {
@@ -95,14 +95,14 @@ export class StorageRepository {
     return rows[0]?.objectKey;
   }
 
-  async softDeletePending(connection: PoolConnection, id: string) {
+  async softDeletePending(connection: MysqlExecutor, id: string) {
     await connection.execute(
       `UPDATE files SET deleted_at = UTC_TIMESTAMP(6), updated_by = NULL WHERE id = ?`,
       [id],
     );
   }
 
-  transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+  transaction<T>(work: (connection: MysqlExecutor) => Promise<T>): Promise<T> {
     return this.database.transaction(work);
   }
 }

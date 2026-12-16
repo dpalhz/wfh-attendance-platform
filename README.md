@@ -65,9 +65,91 @@ RPC lines include the request and response bodies. Passwords, tokens, usernames 
 
 ## Local setup
 
-Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later. Install pnpm 10.22.0, Docker with Compose v2, and OpenSSL. Run the commands from the repository root in Bash or Zsh. The default ports are 5173 for the web app, 3000 for the API, 3306 for MySQL, 9000 for MinIO, and 50051–50054 for gRPC.
+Follow these steps on macOS or Linux to run the whole platform on your machine and try the demo. Windows users can follow them in WSL 2.
 
-### 1. Install dependencies and generate local secrets
+### Requirements
+
+| Tool                                                  | Version                                        | Check                        |
+| ----------------------------------------------------- | ---------------------------------------------- | ---------------------------- |
+| [Node.js](https://nodejs.org)                         | 22.13 or later in 22.x, or 24 or later         | `node -v`                    |
+| [pnpm](https://pnpm.io/installation)                  | 10.22.0 (`corepack enable` installs it)        | `pnpm -v`                    |
+| [Docker Desktop](https://docs.docker.com/get-docker/) | Compose v2, running                            | `docker compose version`     |
+| OpenSSL and make                                      | Included on macOS and most Linux distributions | `openssl version`, `make -v` |
+
+The app uses ports 5173 (web), 3000 (API), 3306 (MySQL), 9000 (MinIO), and 50051–50054 (gRPC). Stop anything else that uses them first. To check in, use a browser on a device with a camera.
+
+### Run it
+
+From the repository root:
+
+```sh
+make setup   # once; asks you to choose the admin password
+make dev     # starts the backend and the web app
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in as `admin` with the password you chose. Use `127.0.0.1`, not `localhost`, so session cookies match the local configuration. Then follow the [Demo walkthrough](#demo-walkthrough).
+
+`make setup` checks the tools, installs dependencies, and creates `.env` and the local keys and certificates in `.secrets/`. It then starts MySQL and MinIO in Docker, applies the migrations, and creates the admin account. It is safe to rerun: existing secrets, data, and the admin password are kept. `make dev` stays in the foreground and prints the logs of every app. Press Ctrl+C to stop it.
+
+Without make, run `pnpm setup:local` and `pnpm start:local` instead.
+
+### Add demo data (optional)
+
+```sh
+make demo-data
+```
+
+This adds six employees, such as `alya.pratama`, with the password `Demo@123456`, plus weekday attendance with on-time, late, check-in-only, and check-out-only days, so the dashboard has something to show. Demo rows have no photos; record a real check-in to see the camera and upload flow. Rerunning it does not duplicate the records or change the admin.
+
+### Day to day
+
+| Command        | What it does                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `make dev`     | Start everything. Docker must be running.                                                  |
+| `make backend` | Start only the API and the gRPC services, for example with `make web` in a second terminal |
+| `make setup`   | Run again after pulling changes to install new dependencies and apply new migrations       |
+| `make test`    | Build and run the verification tests                                                       |
+| `make check`   | Lint, type-check, check formatting, and test                                               |
+| `make stop`    | Stop MySQL and MinIO; data is kept                                                         |
+| `make reset`   | Delete the local database and uploaded files, after confirmation                           |
+| `make`         | List every command                                                                         |
+
+The logs are one JSON line per event; see [Logs](#logs). For readable output, run `make dev | pnpm dlx pino-pretty`.
+
+### Troubleshooting
+
+| Problem                                                       | Fix                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Setup stopped: start Docker`                                 | Open Docker Desktop, wait until it is running, and rerun the command.                                                          |
+| `Port 5173 is in use` or `EADDRINUSE`                         | Another copy of the app is running. Find it with `lsof -nP -iTCP:5173 -sTCP:LISTEN` (or 3000) and stop it.                     |
+| `Set INTERNAL_GRPC_TLS_DIR …` or `Run pnpm setup:local first` | Start the app with `make dev`, which loads `.env` and the keys, rather than `pnpm start:backend`.                              |
+| gRPC `UNAVAILABLE` or TLS errors in the logs                  | Run `make certs`, then restart. The local certificates last 30 days, and `make dev` renews them when they are about to expire. |
+| The admin password is lost                                    | Run `make reset` and `make setup` to start over with a new password. This deletes local data.                                  |
+| The camera does not open                                      | Allow camera access for `127.0.0.1` in the browser, or use a device with a camera.                                             |
+| `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY` during setup     | Run `pnpm install` once in a terminal and confirm, then rerun `make setup`.                                                    |
+
+### Configuration
+
+`make setup` generates `.env` from [.env.example](.env.example). Keep `.env` and `.secrets/` on your machine; both are ignored by Git.
+
+| Setting                                                           | Purpose                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `MYSQL_ROOT_PASSWORD`, `MYSQL_APP_PASSWORD`                       | MySQL credentials for migrations and application access              |
+| `AUTH_JWT_PRIVATE_KEY_FILE`                                       | Key that signs access tokens. Defaults to `.secrets/auth-jwt.pem`.   |
+| `INTERNAL_GRPC_TLS_DIR`                                           | CA and each process's mTLS certificate. Defaults to `.secrets/grpc`. |
+| `INTERNAL_IDENTITY_PRIVATE_KEY_FILE`                              | Key the gateway uses to sign internal identities. Gateway only.      |
+| `INTERNAL_IDENTITY_PUBLIC_KEY_FILE`                               | Key the gRPC services use to verify internal identities              |
+| `EMPLOYEE_EMAIL_ENCRYPTION_KEY`, `EMPLOYEE_EMAIL_BLIND_INDEX_KEY` | Separate keys for email encryption and exact-match lookup            |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`                          | Local MinIO operator credentials                                     |
+| `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY`                  | Storage Service credentials for the private bucket                   |
+| `MYSQL_HOST_PORT`, `MINIO_HOST_PORT`, `MINIO_WEB_ORIGIN`          | Local database and object store ports and the allowed browser origin |
+
+Keep the email keys for as long as you retain the associated employee data. Non-secret settings live in `apps/<app>/config.ini`. If you change the MinIO port, update `internal_endpoint` and `browser_endpoint` in the Storage Service config. If you change the web origin, update the web config, the gateway’s `web_origin`, and `MINIO_WEB_ORIGIN`.
+
+<details>
+<summary>Manual setup: the commands the scripts run</summary>
+
+#### 1. Install dependencies and generate local secrets
 
 ```sh
 pnpm install --frozen-lockfile
@@ -100,21 +182,7 @@ pnpm install --frozen-lockfile
 
 The script uses [.env.example](.env.example) and preserves any existing `.env`, JWT key, and gRPC credentials. [generate-local-credentials.sh](infra/grpc/generate-local-credentials.sh) creates a local CA, one mTLS certificate per process, and the key pair that signs internal identities. The local certificates expire after 30 days. To renew them, delete `.secrets/grpc` and run the script again. Keep `.env` and `.secrets/` local.
 
-| Setting                                                           | Purpose                                                              |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `MYSQL_ROOT_PASSWORD`, `MYSQL_APP_PASSWORD`                       | MySQL credentials for migrations and application access              |
-| `AUTH_JWT_PRIVATE_KEY_FILE`                                       | RSA private key path. Step 4 supplies the local default.             |
-| `INTERNAL_GRPC_TLS_DIR`                                           | Directory with the CA and each process's mTLS certificate and key    |
-| `INTERNAL_IDENTITY_PRIVATE_KEY_FILE`                              | Key the gateway uses to sign internal identities. Gateway only.      |
-| `INTERNAL_IDENTITY_PUBLIC_KEY_FILE`                               | Key the gRPC services use to verify internal identities              |
-| `EMPLOYEE_EMAIL_ENCRYPTION_KEY`, `EMPLOYEE_EMAIL_BLIND_INDEX_KEY` | Separate keys for email encryption and exact-match lookup            |
-| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`                          | Local MinIO operator credentials                                     |
-| `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY`                  | Storage Service credentials for the private bucket                   |
-| `MYSQL_HOST_PORT`, `MINIO_HOST_PORT`, `MINIO_WEB_ORIGIN`          | Local database and object store ports and the allowed browser origin |
-
-Keep the email keys for as long as you retain the associated employee data. Non-secret settings live in `apps/<app>/config.ini`. If you change the MinIO port, update `internal_endpoint` and `browser_endpoint` in the Storage Service config. If you change the web origin, update the web config, the gateway’s `web_origin`, and `MINIO_WEB_ORIGIN`.
-
-### 2. Start MySQL and MinIO and apply migrations
+#### 2. Start MySQL and MinIO and apply migrations
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait mysql minio
@@ -124,7 +192,7 @@ pnpm db:migrate
 
 The local Compose overlay exposes MySQL on loopback for the backend running on the host. `minio-init` creates the private `wfh-attendance` bucket and configures permissions for the Storage Service account. Each service keeps its migrations under `apps/<service>/migrations/`. Run `pnpm db:migrate` again after pulling schema changes. Stop the infrastructure with `docker compose -f compose.yaml -f compose.local.yaml down` to retain the data volumes.
 
-### 3. Seed the local admin
+#### 3. Seed the local admin
 
 Choose a password of 12–128 characters. The command uses Auth Service’s Argon2id dependency and pipes the hash to the seed script.
 
@@ -148,20 +216,7 @@ Choose a password of 12–128 characters. The command uses Auth Service’s Argo
 
 Sign in as `admin`. Rerunning the seed preserves the password of an existing active admin.
 
-### 3a. Seed dashboard demo data (optional)
-
-After migrations, you can populate a richer dashboard with six demo employees and weekday attendance patterns. The seeder is safe to rerun for the fixed demo records and does not replace the bootstrap admin.
-
-```sh
-set -a
-. ./.env
-set +a
-DEMO_PASSWORD='Demo@123456' ./infra/mysql/seed-demo.sh
-```
-
-The demo employee accounts use usernames such as `alya.pratama` and the password shown in `DEMO_PASSWORD`. The data includes on-time, late, check-in-only, and check-out-only examples. Demo rows use manual checkpoints without photos; use the live-camera walkthrough below to verify the real capture and MinIO upload path.
-
-### 4. Start the backend and web app
+#### 4. Start the backend and web app
 
 In the first terminal, start the backend.
 
@@ -187,6 +242,8 @@ pnpm dev
 ```
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Use `127.0.0.1` consistently so browser requests and session cookies match the local configuration.
+
+</details>
 
 ## Demo walkthrough
 
@@ -412,19 +469,11 @@ The migration runner tracks applied versions in each of the four schemas. [Migra
 | `checksum`   | `CHAR(64)`     | NOT NULL, ASCII with `ascii_bin` collation | SHA-256 digest of the applied up migration      |
 | `applied_at` | `DATETIME(6)`  | NOT NULL, default `CURRENT_TIMESTAMP(6)`   | Time the version was recorded as applied        |
 
-## Verification and known limitations
+## Verification
 
 ```sh
-pnpm build
-pnpm lint
-pnpm typecheck
-pnpm format:check
-pnpm test
+make check
 curl -fsS http://127.0.0.1:3000/health/ready
 ```
 
 Follow the walkthrough to verify the application. To check role restrictions, open the dashboard while signed in as an employee and confirm it redirects to the attendance page. The readiness endpoint checks each gRPC service. The demo exercises MySQL and MinIO through sign-in, upload, and attendance recording.
-
-- DX-18 was skipped. `pnpm test` runs the tests in [verification](verification): one session check per request, identity propagation, rejected identities, mTLS caller rules, cancellation and deadlines, Auth Service outages, ownership, and Employee provisioning recovery. The Employee tests use an in-memory repository and Auth peer, and the other tests use stub services, so neither exercises MySQL or MinIO. Use the walkthrough for an end-to-end check.
-- The global schedule uses the Asia/Jakarta calendar and supports work hours within a single day. The attendance rate defaults to Monday–Friday and includes dates through today. Charts include weekend attendance. Historical reporting uses the employee’s creation date when an activation timestamp is unavailable.
-- Account creation and deactivation span Auth and Employee. Retries and reconciliation recover interrupted operations between the two services.

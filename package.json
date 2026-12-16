@@ -7,6 +7,8 @@
     "node": "^22.13.0 || >=24.0.0"
   },
   "scripts": {
+    "setup:local": "bash infra/local/setup.sh",
+    "start:local": "bash infra/local/start.sh",
     "dev": "turbo run dev",
     "start:backend": "turbo run start",
     "codegen": "turbo run codegen",

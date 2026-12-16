@@ -101,6 +101,19 @@ Choose a password of 12–128 characters. The command uses Auth Service’s Argo
 
 Sign in as `admin`. Rerunning the seed preserves the password of an existing active admin.
 
+### 3a. Seed dashboard demo data (optional)
+
+After migrations, you can populate a richer dashboard with six demo employees and weekday attendance patterns. The seeder is safe to rerun for the fixed demo records and does not replace the bootstrap admin.
+
+```sh
+set -a
+. ./.env
+set +a
+DEMO_PASSWORD='Demo@123456' ./infra/mysql/seed-demo.sh
+```
+
+The demo employee accounts use usernames such as `alya.pratama` and the password shown in `DEMO_PASSWORD`. The data includes on-time, late, check-in-only, and check-out-only examples. Demo rows use manual checkpoints without photos; use the live-camera walkthrough below to verify the real capture and MinIO upload path.
+
 ### 4. Start the backend and web app
 
 In the first terminal, start the backend.

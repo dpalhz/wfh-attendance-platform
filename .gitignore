@@ -22,3 +22,5 @@ e2e/
 /.secrets/
 
 /docs/
+/output/pdf/
+/tmp/pdfs/
